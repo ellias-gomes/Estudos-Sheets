@@ -10,7 +10,9 @@
   <script>
     (function() {
       try {
-        if (localStorage.getItem('study_hub_tema') === 'dark') {
+        const salvo = localStorage.getItem('study_hub_tema');
+        const prefereEscuro = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        if (salvo === 'dark' || (!salvo && prefereEscuro)) {
           document.documentElement.classList.add('dark');
         }
       } catch (e) {}
@@ -96,12 +98,12 @@
       color-scheme: dark;
 
       /* Paleta Carvão & Cobre (Escuro) */
-      --bg-canvas: #11100E;
-      --bg-surface: #191815;
-      --bg-subtle: #22201C;
+      --bg-canvas: #0E0D0B;
+      --bg-surface: #1A1815;
+      --bg-subtle: #24211D;
       --bg-sidebar: #141310;
-      --bg-elevated: #201E1A;
-      --bg-header: rgba(17, 16, 14, 0.90);
+      --bg-elevated: #2A2621;
+      --bg-header: rgba(14, 13, 11, 0.90);
 
       --border-subtle: rgba(255, 248, 235, 0.09);
       --border-strong: rgba(255, 248, 235, 0.17);
@@ -606,6 +608,32 @@
       background: linear-gradient(to bottom, rgba(255, 254, 251, 0), var(--bg-surface) 92%);
       pointer-events: none;
     }
+    html.dark .card-preview-fade {
+      background: linear-gradient(to bottom, rgba(26, 24, 21, 0), var(--bg-surface) 92%);
+    }
+    html.dark select option {
+      background-color: var(--bg-surface);
+      color: var(--text-primary);
+    }
+    html.dark .ql-snow .ql-tooltip {
+      background-color: var(--bg-elevated) !important;
+      border-color: var(--border-strong) !important;
+      color: var(--text-primary) !important;
+      box-shadow: var(--shadow-pop) !important;
+    }
+    html.dark .ql-snow .ql-tooltip input[type="text"] {
+      background-color: var(--bg-surface) !important;
+      color: var(--text-primary) !important;
+      border-color: var(--border-strong) !important;
+    }
+    html.dark .fc .fc-popover {
+      background-color: var(--bg-elevated) !important;
+      border-color: var(--border-strong) !important;
+    }
+    html.dark .fc .fc-popover-header {
+      background-color: var(--bg-subtle) !important;
+      color: var(--text-primary) !important;
+    }
 
     /* Kanban & Eisenhower Ghost */
     .sortable-ghost {
@@ -1078,9 +1106,9 @@
         <button type="button" onclick="abrirModal('modalImportarBackup')" class="atelier-btn-secondary px-2.5 py-1.5 rounded-lg font-medium flex items-center space-x-1.5 text-xs" title="Importar da Planilha Google Sheets ou Fazer Backup">
           <i class="fa-solid fa-cloud-arrow-down text-xs"></i> <span class="hidden lg:inline">Backup</span>
         </button>
-        <button type="button" id="btnAlternarTema" onclick="alternarTema()" class="atelier-btn-secondary px-2.5 py-1.5 rounded-lg font-medium flex items-center space-x-1.5 text-xs" title="Alternar entre Modo Claro e Modo Noturno">
+        <button type="button" id="btnAlternarTema" onclick="alternarTema()" class="atelier-btn-secondary px-2.5 py-1.5 rounded-lg font-medium flex items-center space-x-1.5 text-xs" title="Alternar entre Tema Claro e Tema Escuro">
           <i id="iconeTema" class="fa-solid fa-moon text-xs"></i>
-          <span id="textoTema" class="hidden xl:inline">Modo Noturno</span>
+          <span id="textoTema" class="hidden lg:inline">Tema Escuro</span>
         </button>
         <button type="button" id="btnContaHeader" onclick="abrirModalConta()" class="atelier-btn-secondary px-2.5 py-1.5 rounded-lg font-medium flex items-center space-x-1.5 text-xs" title="Gerenciar Minha Conta e Senha">
           <i class="fa-solid fa-circle-user text-xs" style="color: var(--accent);"></i>
@@ -2827,6 +2855,27 @@
           <span id="contaPapelBadge" class="text-xs font-bold px-2.5 py-1 rounded-full bg-indigo-100 text-indigo-800">Usuário</span>
         </div>
 
+        <div class="border border-gray-200 p-4 rounded-xl space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h3 class="font-mono-num text-[11px] font-bold uppercase tracking-wider text-slate-500">Aparência (Atelier)</h3>
+            <span class="text-[11px]" style="color: var(--text-muted);">Tema visual</span>
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" id="btnTemaClaroModal" onclick="definirTema('light')" class="atelier-btn-secondary px-2.5 py-2 rounded-lg text-xs font-semibold flex items-center justify-center space-x-1.5">
+              <i class="fa-solid fa-sun text-[11px]" style="color: var(--ochre);"></i>
+              <span>Papel</span>
+            </button>
+            <button type="button" id="btnTemaEscuroModal" onclick="definirTema('dark')" class="atelier-btn-secondary px-2.5 py-2 rounded-lg text-xs font-semibold flex items-center justify-center space-x-1.5">
+              <i class="fa-solid fa-moon text-[11px]" style="color: var(--accent);"></i>
+              <span>Carvão</span>
+            </button>
+            <button type="button" id="btnTemaSistemaModal" onclick="definirTema('system')" class="atelier-btn-secondary px-2.5 py-2 rounded-lg text-xs font-semibold flex items-center justify-center space-x-1.5">
+              <i class="fa-solid fa-circle-half-stroke text-[11px]" style="color: var(--text-muted);"></i>
+              <span>Sistema</span>
+            </button>
+          </div>
+        </div>
+
         <form id="formAtualizarPerfil" class="space-y-3 border border-gray-200 p-4 rounded-xl" onsubmit="processarAtualizarPerfil(event)">
           <h3 class="font-mono-num text-[11px] font-bold uppercase tracking-wider text-slate-500">Perfil</h3>
           <div>
@@ -3196,7 +3245,7 @@
     function aplicarTemaUI(ehEscuro) {
       document.documentElement.classList.toggle('dark', ehEscuro);
       const metaTema = document.querySelector('meta[name="theme-color"]');
-      if (metaTema) metaTema.setAttribute('content', ehEscuro ? '#11100E' : '#F6F3EC');
+      if (metaTema) metaTema.setAttribute('content', ehEscuro ? '#0E0D0B' : '#F6F3EC');
 
       const icone = document.getElementById('iconeTema');
       const iconeMobile = document.getElementById('iconeTemaMobile');
@@ -3207,32 +3256,73 @@
       if (iconeMobile) iconeMobile.className = classeIcone;
       if (iconeAuth) iconeAuth.className = classeIcone;
       if (texto) {
-        texto.innerText = ehEscuro ? 'Modo Claro' : 'Modo Noturno';
+        texto.innerText = ehEscuro ? 'Tema Claro' : 'Tema Escuro';
       }
+
+      let modoSalvo = 'system';
+      try {
+        const s = localStorage.getItem('study_hub_tema');
+        if (s === 'dark' || s === 'light') modoSalvo = s;
+      } catch (e) {}
+      [
+        { id: 'btnTemaClaroModal', ativo: modoSalvo === 'light' },
+        { id: 'btnTemaEscuroModal', ativo: modoSalvo === 'dark' },
+        { id: 'btnTemaSistemaModal', ativo: modoSalvo === 'system' }
+      ].forEach(item => {
+        const el = document.getElementById(item.id);
+        if (!el) return;
+        el.style.borderColor = item.ativo ? 'var(--accent)' : '';
+        el.style.backgroundColor = item.ativo ? 'var(--accent-soft)' : '';
+        el.style.color = item.ativo ? 'var(--accent)' : '';
+      });
+
       if (chartInstancia && chartInstancia.options) {
         if (chartInstancia.options.plugins?.legend?.labels) {
           chartInstancia.options.plugins.legend.labels.color = ehEscuro ? '#AAA39A' : '#57534E';
         }
         const ds = chartInstancia.data?.datasets?.[0];
         if (ds) {
-          ds.borderColor = ehEscuro ? '#191815' : '#FFFEFB';
+          ds.borderColor = ehEscuro ? '#1A1815' : '#FFFEFB';
           if (ds.data && !(ds.data.length === 1 && chartInstancia.data.labels[0] === 'Sem dados')) {
             const paleta = obterCoresGraficoAtelier(ehEscuro);
             ds.backgroundColor = ds.data.map((_, i) => paleta[i % paleta.length]);
           } else {
-            ds.backgroundColor = [ehEscuro ? '#2A2722' : '#E4DFD3'];
+            ds.backgroundColor = [ehEscuro ? '#2A2621' : '#E4DFD3'];
           }
         }
         chartInstancia.update();
       }
     }
 
+    function definirTema(modo) {
+      let ehEscuro = false;
+      try {
+        if (modo === 'system') {
+          localStorage.removeItem('study_hub_tema');
+          ehEscuro = Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        } else {
+          ehEscuro = modo === 'dark';
+          localStorage.setItem('study_hub_tema', ehEscuro ? 'dark' : 'light');
+        }
+      } catch (e) {
+        ehEscuro = modo === 'dark';
+      }
+      aplicarTemaUI(ehEscuro);
+    }
+
     function alternarTema() {
       const novoEscuro = !document.documentElement.classList.contains('dark');
+      definirTema(novoEscuro ? 'dark' : 'light');
+    }
+
+    if (window.matchMedia) {
       try {
-        localStorage.setItem('study_hub_tema', novoEscuro ? 'dark' : 'light');
+        window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function(e) {
+          if (!localStorage.getItem('study_hub_tema')) {
+            aplicarTemaUI(e.matches);
+          }
+        });
       } catch (e) {}
-      aplicarTemaUI(novoEscuro);
     }
 
     window.onload = function() {
