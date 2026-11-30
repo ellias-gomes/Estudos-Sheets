@@ -24,6 +24,7 @@ Transformação do sistema do Google Apps Script / Google Sheets para uma aplica
 - **🌙 Modo Noturno (Dark Mode)**: Alternância instantânea no cabeçalho com persistência em `localStorage` sem flash ao recarregar e adaptação visual completa de todos os módulos, modais, editor Quill, FullCalendar, Chart.js, Kanban, Matriz de Eisenhower e Heatmap.
 - **🔐 Sistema de Login Multi-Usuário & Isolamento Individual**: Cadastro e autenticação por e-mail/senha com sessões `HttpOnly`, isolamento total de anotações, tarefas, hábitos, cursos, mídias, flashcards, pomodoro e backups por usuário, além de migração automática com backup de segurança para contas legadas.
 - **🤝 Compartilhamento Híbrido & Permissões Granulares**: Compartilhe itens individuais, categorias inteiras ou módulos completos entre usuários cadastrados com 4 perfis (`Visualização`, `Edição`, `Escrita/Colaboração` e `Controle Total`) ou permissões granulares personalizadas, além de revogação e saída a qualquer momento.
+- **🎨 Identidade Visual Atelier Editorial & Cockpit Diário (`Ctrl+K`)**: Interface editorial com tipografia `Newsreader` + `Plus Jakarta Sans` + `JetBrains Mono`, temas *Papel & Tinta* (claro) e *Carvão & Cobre* (escuro), Dashboard Cockpit *"Foco de Hoje"* (próximas entregas, ritual diário de hábitos, anotações recentes e gráfico doughnut), menu unificado `+ Novo`, busca global via **Command Palette (`Ctrl+K` / `⌘K`)** e notificações **Toast** não bloqueantes.
 
 ---
 

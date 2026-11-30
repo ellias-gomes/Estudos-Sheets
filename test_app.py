@@ -934,6 +934,27 @@ def test_frontend_auth_e_compartilhamentos():
     print("✅ Teste 25: Todos os elementos de autenticação, perfil e compartilhamento presentes no frontend!")
 
 
+def test_frontend_atelier_editorial():
+    html = client.get("/").text
+    for token in [
+        "Newsreader",
+        "Plus Jakarta Sans",
+        "JetBrains Mono",
+        "modalCommandPalette",
+        "atelierToastContainer",
+        "mostrarToast",
+        "btnNovoUnificado",
+        "menuNovoUnificado",
+        "dashboardFocoTarefas",
+        "dashboardHabitosHoje",
+        "dashboardAnotacoesRecentes",
+        "progressoPomodoro",
+        "atelier-sidebar",
+    ]:
+        assert token in html, f"Elemento/token Atelier ausente no HTML: {token}"
+    print("✅ Teste 26: Identidade visual Atelier Editorial, Cockpit, Ctrl+K e Toasts presentes no frontend!")
+
+
 if __name__ == "__main__":
     test_home()
     test_categorias()
@@ -958,4 +979,5 @@ if __name__ == "__main__":
     test_isolamento_multi_usuario()
     test_compartilhamento_hibrido_e_permissoes()
     test_frontend_auth_e_compartilhamentos()
-    print("\n🎉 TODOS OS 25 TESTES PASSARAM COM 100% DE SUCESSO!")
+    test_frontend_atelier_editorial()
+    print("\n🎉 TODOS OS 26 TESTES PASSARAM COM 100% DE SUCESSO!")
