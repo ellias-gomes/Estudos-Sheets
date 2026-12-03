@@ -1,0 +1,10 @@
+/media/elliasgomes/HD_1TB/Programas/Web e Apps/Hub de Estudos e Sincronização Google/rust_backend/target/release/build/autocfg/16d3ace1b71c481d/out/autocfg-16d3ace1b71c481d.d: /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/autocfg-1.5.1/src/lib.rs /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/autocfg-1.5.1/src/error.rs /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/autocfg-1.5.1/src/rustc.rs /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/autocfg-1.5.1/src/version.rs
+
+/media/elliasgomes/HD_1TB/Programas/Web e Apps/Hub de Estudos e Sincronização Google/rust_backend/target/release/build/autocfg/16d3ace1b71c481d/out/libautocfg-16d3ace1b71c481d.rlib: /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/autocfg-1.5.1/src/lib.rs /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/autocfg-1.5.1/src/error.rs /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/autocfg-1.5.1/src/rustc.rs /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/autocfg-1.5.1/src/version.rs
+
+/media/elliasgomes/HD_1TB/Programas/Web e Apps/Hub de Estudos e Sincronização Google/rust_backend/target/release/build/autocfg/16d3ace1b71c481d/out/libautocfg-16d3ace1b71c481d.rmeta: /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/autocfg-1.5.1/src/lib.rs /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/autocfg-1.5.1/src/error.rs /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/autocfg-1.5.1/src/rustc.rs /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/autocfg-1.5.1/src/version.rs
+
+/home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/autocfg-1.5.1/src/lib.rs:
+/home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/autocfg-1.5.1/src/error.rs:
+/home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/autocfg-1.5.1/src/rustc.rs:
+/home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/autocfg-1.5.1/src/version.rs:

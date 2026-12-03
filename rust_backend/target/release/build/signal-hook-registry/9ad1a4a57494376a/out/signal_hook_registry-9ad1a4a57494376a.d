@@ -1,0 +1,9 @@
+/media/elliasgomes/HD_1TB/Programas/Web e Apps/Hub de Estudos e Sincronização Google/rust_backend/target/release/build/signal-hook-registry/9ad1a4a57494376a/out/signal_hook_registry-9ad1a4a57494376a.d: /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/signal-hook-registry-1.4.8/src/lib.rs /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/signal-hook-registry-1.4.8/src/half_lock.rs /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/signal-hook-registry-1.4.8/src/vec_map.rs
+
+/media/elliasgomes/HD_1TB/Programas/Web e Apps/Hub de Estudos e Sincronização Google/rust_backend/target/release/build/signal-hook-registry/9ad1a4a57494376a/out/libsignal_hook_registry-9ad1a4a57494376a.rlib: /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/signal-hook-registry-1.4.8/src/lib.rs /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/signal-hook-registry-1.4.8/src/half_lock.rs /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/signal-hook-registry-1.4.8/src/vec_map.rs
+
+/media/elliasgomes/HD_1TB/Programas/Web e Apps/Hub de Estudos e Sincronização Google/rust_backend/target/release/build/signal-hook-registry/9ad1a4a57494376a/out/libsignal_hook_registry-9ad1a4a57494376a.rmeta: /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/signal-hook-registry-1.4.8/src/lib.rs /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/signal-hook-registry-1.4.8/src/half_lock.rs /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/signal-hook-registry-1.4.8/src/vec_map.rs
+
+/home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/signal-hook-registry-1.4.8/src/lib.rs:
+/home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/signal-hook-registry-1.4.8/src/half_lock.rs:
+/home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/signal-hook-registry-1.4.8/src/vec_map.rs:

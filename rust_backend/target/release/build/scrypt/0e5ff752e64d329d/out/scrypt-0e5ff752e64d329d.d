@@ -1,0 +1,10 @@
+/media/elliasgomes/HD_1TB/Programas/Web e Apps/Hub de Estudos e Sincronização Google/rust_backend/target/release/build/scrypt/0e5ff752e64d329d/out/scrypt-0e5ff752e64d329d.d: /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/scrypt-0.11.0/src/lib.rs /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/scrypt-0.11.0/src/errors.rs /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/scrypt-0.11.0/src/params.rs /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/scrypt-0.11.0/src/romix.rs
+
+/media/elliasgomes/HD_1TB/Programas/Web e Apps/Hub de Estudos e Sincronização Google/rust_backend/target/release/build/scrypt/0e5ff752e64d329d/out/libscrypt-0e5ff752e64d329d.rlib: /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/scrypt-0.11.0/src/lib.rs /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/scrypt-0.11.0/src/errors.rs /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/scrypt-0.11.0/src/params.rs /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/scrypt-0.11.0/src/romix.rs
+
+/media/elliasgomes/HD_1TB/Programas/Web e Apps/Hub de Estudos e Sincronização Google/rust_backend/target/release/build/scrypt/0e5ff752e64d329d/out/libscrypt-0e5ff752e64d329d.rmeta: /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/scrypt-0.11.0/src/lib.rs /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/scrypt-0.11.0/src/errors.rs /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/scrypt-0.11.0/src/params.rs /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/scrypt-0.11.0/src/romix.rs
+
+/home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/scrypt-0.11.0/src/lib.rs:
+/home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/scrypt-0.11.0/src/errors.rs:
+/home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/scrypt-0.11.0/src/params.rs:
+/home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/scrypt-0.11.0/src/romix.rs:

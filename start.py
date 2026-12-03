@@ -7,6 +7,87 @@ import time
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
+# ================= BACKEND RUST (preferencial) COM FALLBACK PARA PYTHON =================
+RUST_DIR = os.path.join(BASE_DIR, "rust_backend")
+RUST_BIN = os.path.join(RUST_DIR, "target", "release", "study-hub-server")
+
+
+def _cargo_bin():
+    import shutil
+    achado = shutil.which("cargo")
+    if achado:
+        return achado
+    candidato = os.path.join(os.path.expanduser("~"), ".cargo", "bin", "cargo")
+    return candidato if os.path.exists(candidato) else None
+
+
+def _rust_desatualizado():
+    """True se o binário não existe ou algum fonte Rust é mais novo que ele."""
+    if not os.path.exists(RUST_BIN):
+        return True
+    bin_mtime = os.path.getmtime(RUST_BIN)
+    for raiz, _, arquivos in os.walk(os.path.join(RUST_DIR, "src")):
+        for nome in arquivos:
+            if os.path.getmtime(os.path.join(raiz, nome)) > bin_mtime:
+                return True
+    for nome in ("Cargo.toml", "Cargo.lock"):
+        caminho = os.path.join(RUST_DIR, nome)
+        if os.path.exists(caminho) and os.path.getmtime(caminho) > bin_mtime:
+            return True
+    return False
+
+
+def _preparar_rust():
+    """Compila (se necessário) e retorna True quando há binário Rust utilizável."""
+    if os.environ.get("STUDY_HUB_BACKEND", "").lower() == "python":
+        return False
+    if not os.path.isdir(RUST_DIR):
+        return False
+    if _rust_desatualizado():
+        cargo = _cargo_bin()
+        if not cargo:
+            print("ℹ️ Rust/cargo não encontrado. Usando backend Python.")
+            return os.path.exists(RUST_BIN)
+        import subprocess
+        print("🦀 Compilando backend Rust (apenas na 1ª vez ou após atualizações)...")
+        try:
+            r = subprocess.run(
+                [cargo, "build", "--release", "-j", "1" if os.environ.get("TERMUX_VERSION") else "2"],
+                cwd=RUST_DIR,
+            )
+            if r.returncode != 0:
+                print("⚠️ Falha ao compilar o backend Rust. Usando backend Python.")
+                return os.path.exists(RUST_BIN) and False
+        except Exception as e:
+            print(f"⚠️ Erro ao compilar Rust: {e}. Usando backend Python.")
+            return False
+    return os.path.exists(RUST_BIN)
+
+
+def _executar_rust():
+    """Executa o servidor Rust. Retorna código de saída, ou None se não pôde iniciar."""
+    import subprocess
+    env = dict(os.environ)
+    env["STUDY_HUB_BASE_DIR"] = BASE_DIR
+    try:
+        proc = subprocess.Popen([RUST_BIN], cwd=BASE_DIR, env=env)
+    except OSError as e:
+        print(f"⚠️ Não foi possível iniciar o binário Rust: {e}")
+        return None
+    while True:
+        try:
+            return proc.wait()
+        except KeyboardInterrupt:
+            # O Ctrl+C também chega ao filho, que faz o backup e encerra sozinho
+            continue
+
+
+if __name__ == "__main__" and _preparar_rust():
+    codigo = _executar_rust()
+    if codigo is not None:
+        sys.exit(codigo)
+    print("↩️ Voltando para o backend Python...")
+
 # Se houver um ambiente virtual .venv e não estiver ativado, reexecuta dentro dele
 venv_python = os.path.join(BASE_DIR, ".venv", "bin", "python3")
 if os.path.exists(venv_python) and sys.executable != venv_python:

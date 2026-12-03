@@ -1,0 +1,38 @@
+[package]
+name = "study-hub-server"
+version = "4.1.0"
+edition = "2021"
+description = "Study Hub & Life OS - Backend em Rust (Axum + SQLite)"
+
+[dependencies]
+axum = { version = "0.7", features = ["multipart"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "fs", "time"] }
+tower-http = { version = "0.5", features = ["cors"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.32", features = ["bundled"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-webpki-roots", "multipart"] }
+chrono = { version = "0.4", features = ["serde"] }
+dotenvy = "0.15"
+scrypt = { version = "0.11", default-features = false }
+pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
+hmac = "0.12"
+sha2 = "0.10"
+subtle = "2"
+rand = "0.8"
+hex = "0.4"
+base64 = "0.22"
+regex = "1"
+unicode-normalization = "0.1"
+calamine = "0.26"
+zip = { version = "=2.2.3", default-features = false, features = ["deflate"] }
+mime_guess = "2"
+percent-encoding = "2"
+walkdir = "2"
+
+[profile.release]
+# Mantem o pico de RAM baixo durante a compilacao em dispositivos limitados (ex: Termux / J5 Prime)
+opt-level = 2
+lto = false
+codegen-units = 16
+strip = "symbols"

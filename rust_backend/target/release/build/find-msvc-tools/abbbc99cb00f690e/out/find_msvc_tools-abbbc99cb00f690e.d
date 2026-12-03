@@ -1,0 +1,9 @@
+/media/elliasgomes/HD_1TB/Programas/Web e Apps/Hub de Estudos e Sincronização Google/rust_backend/target/release/build/find-msvc-tools/abbbc99cb00f690e/out/find_msvc_tools-abbbc99cb00f690e.d: /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/find-msvc-tools-0.1.16/src/lib.rs /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/find-msvc-tools-0.1.16/src/find_tools.rs /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/find-msvc-tools-0.1.16/src/tool.rs
+
+/media/elliasgomes/HD_1TB/Programas/Web e Apps/Hub de Estudos e Sincronização Google/rust_backend/target/release/build/find-msvc-tools/abbbc99cb00f690e/out/libfind_msvc_tools-abbbc99cb00f690e.rlib: /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/find-msvc-tools-0.1.16/src/lib.rs /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/find-msvc-tools-0.1.16/src/find_tools.rs /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/find-msvc-tools-0.1.16/src/tool.rs
+
+/media/elliasgomes/HD_1TB/Programas/Web e Apps/Hub de Estudos e Sincronização Google/rust_backend/target/release/build/find-msvc-tools/abbbc99cb00f690e/out/libfind_msvc_tools-abbbc99cb00f690e.rmeta: /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/find-msvc-tools-0.1.16/src/lib.rs /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/find-msvc-tools-0.1.16/src/find_tools.rs /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/find-msvc-tools-0.1.16/src/tool.rs
+
+/home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/find-msvc-tools-0.1.16/src/lib.rs:
+/home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/find-msvc-tools-0.1.16/src/find_tools.rs:
+/home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/find-msvc-tools-0.1.16/src/tool.rs:
