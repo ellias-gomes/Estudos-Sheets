@@ -12,8 +12,8 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from db import (
     init_db, get_connection, get_config, set_config, gerar_id_unico, seed_usuario_padrao,
-    get_todas_categorias, adicionar_categoria,
-    get_todas_subcategorias, adicionar_subcategoria, excluir_subcategoria,
+    get_todas_categorias, adicionar_categoria, editar_categoria, excluir_categoria,
+    get_todas_subcategorias, adicionar_subcategoria, editar_subcategoria, excluir_subcategoria,
     get_dashboard,
     get_todas_midias, salvar_midia_db, excluir_midia_db,
     get_habitos_dados, salvar_habito_db, alternar_registro_habito_db,
@@ -359,6 +359,16 @@ def api_salvarCategoria(user, nome):
     return {"success": sucesso, "message": msg}
 
 
+def api_editarCategoria(user, nome_antigo, nome_novo):
+    sucesso, msg = editar_categoria(user["id"], nome_antigo, nome_novo)
+    return {"success": sucesso, "message": msg}
+
+
+def api_excluirCategoria(user, nome):
+    sucesso, msg = excluir_categoria(user["id"], nome)
+    return {"success": sucesso, "message": msg}
+
+
 def api_getSubcategorias(user, categoria=None):
     return get_todas_subcategorias(user["id"], categoria)
 
@@ -366,6 +376,14 @@ def api_getSubcategorias(user, categoria=None):
 def api_salvarSubcategoria(user, categoria, nome):
     sucesso, msg = adicionar_subcategoria(user["id"], categoria, nome)
     return {"success": sucesso, "message": msg}
+
+
+def api_editarSubcategoria(user, sub_id, novo_nome):
+    try:
+        sucesso, msg = editar_subcategoria(user["id"], int(sub_id), novo_nome)
+        return {"success": sucesso, "message": msg}
+    except (ValueError, TypeError):
+        return {"success": False, "message": "ID de subcategoria inválido."}
 
 
 def api_excluirSubcategoria(user, sub_id):
@@ -1232,8 +1250,11 @@ HANDLERS = {
     "getDashboardData": api_getDashboardData,
     "getCategorias": api_getCategorias,
     "salvarCategoria": api_salvarCategoria,
+    "editarCategoria": api_editarCategoria,
+    "excluirCategoria": api_excluirCategoria,
     "getSubcategorias": api_getSubcategorias,
     "salvarSubcategoria": api_salvarSubcategoria,
+    "editarSubcategoria": api_editarSubcategoria,
     "excluirSubcategoria": api_excluirSubcategoria,
     "getAnotacoes": api_getAnotacoes,
     "salvarAnotacao": api_salvarAnotacao,

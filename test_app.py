@@ -955,6 +955,166 @@ def test_frontend_atelier_editorial():
     print("✅ Teste 26: Identidade visual Atelier Editorial, Cockpit, Ctrl+K e Toasts presentes no frontend!")
 
 
+def test_editar_excluir_categorias_e_subcategorias():
+    # 1. Criar categoria dedicada e subcategoria
+    cat_orig = "Categoria Temporaria"
+    cat_edit = "Categoria Renomeada"
+    sub_orig = "Sub Original"
+    sub_edit = "Sub Renomeada"
+
+    r_cat = client.post("/api/salvarCategoria", json=[cat_orig]).json()
+    assert r_cat["success"] is True
+
+    r_sub = client.post("/api/salvarSubcategoria", json=[cat_orig, sub_orig]).json()
+    assert r_sub["success"] is True
+    subs = client.post("/api/getSubcategorias", json=[cat_orig]).json()
+    sub_match = [s for s in subs if s["nome"] == sub_orig]
+    assert len(sub_match) == 1
+    sub_id = sub_match[0]["id"]
+
+    # 2. Criar registros vinculados em múltiplas tabelas + compartilhamento de categoria
+    r_nota = client.post("/api/salvarAnotacao", json=[{
+        "materia": cat_orig,
+        "subcategoria": sub_orig,
+        "topico": "Nota Cat Edit",
+        "conteudo": "<p>Teste</p>",
+        "tags": "",
+        "link": "",
+    }]).json()
+    assert r_nota["success"] is True
+    nota_id = r_nota["id"]
+
+    r_tar = client.post("/api/salvarTarefa", json=[{
+        "titulo": "Tarefa Cat Edit",
+        "categoria": cat_orig,
+        "prazo": "",
+        "prioridade": "Média",
+        "quadrante": "Q2",
+    }]).json()
+    assert r_tar["success"] is True
+    tar_id = r_tar["id"]
+
+    r_cur = client.post("/api/salvarCurso", json=[{
+        "nome": "Curso Cat Edit",
+        "instituicao": "Inst",
+        "categoria": cat_orig,
+        "cargaHoraria": "10",
+        "status": "Em Andamento",
+        "link": "",
+    }]).json()
+    assert r_cur["success"] is True
+    cur_id = r_cur["id"]
+
+    r_mid = client.post("/api/salvarMidia", json=[{
+        "tipo": "Livro",
+        "titulo": "Livro Cat Edit",
+        "autorDiretor": "Autor",
+        "ano": "2024",
+        "categoria": cat_orig,
+        "status": "Em Andamento",
+        "nota": 5,
+    }]).json()
+    assert r_mid["success"] is True
+    mid_id = r_mid["id"]
+
+    r_fc = client.post("/api/salvarFlashcard", json=[{
+        "categoria": cat_orig,
+        "frente": "Frente Cat",
+        "verso": "Verso Cat",
+    }]).json()
+    assert r_fc["success"] is True
+    fc_id = r_fc["id"]
+
+    r_pom = client.post("/api/registrarSessaoPomodoro", json=[cat_orig, 25]).json()
+    assert r_pom["success"] is True
+
+    r_sh = client.post("/api/criarOuAtualizarCompartilhamento", json=[{
+        "escopo": "categoria",
+        "recursoTipo": "anotacao",
+        "recursoId": cat_orig,
+        "emailDestinatario": "colega@teste.com",
+        "nivel": "visualizar",
+    }]).json()
+    assert r_sh["success"] is True
+
+    # 3. Renomear subcategoria e verificar cascata na anotação
+    r_sub_dup = client.post("/api/editarSubcategoria", json=[sub_id, sub_orig]).json()
+    assert r_sub_dup["success"] is True
+
+    r_sub_ed = client.post("/api/editarSubcategoria", json=[sub_id, sub_edit]).json()
+    assert r_sub_ed["success"] is True
+
+    # Isolamento: client2 não pode editar nem excluir subcategoria do client
+    r_sub_iso = client2.post("/api/editarSubcategoria", json=[sub_id, "Hack"]).json()
+    assert r_sub_iso["success"] is False
+
+    notas = client.post("/api/getAnotacoes", json=[]).json()
+    nota = next(n for n in notas if n["id"] == nota_id)
+    assert nota["subcategoria"] == sub_edit
+
+    # 4. Renomear categoria e verificar cascata em todas as tabelas
+    r_dup_cat = client.post("/api/editarCategoria", json=[cat_orig, "Outros"]).json()
+    assert r_dup_cat["success"] is False
+
+    r_cat_ed = client.post("/api/editarCategoria", json=[cat_orig, cat_edit]).json()
+    assert r_cat_ed["success"] is True
+
+    cats = client.post("/api/getCategorias", json=[]).json()
+    assert cat_edit in cats and cat_orig not in cats
+
+    # Isolamento: client2 não pode editar nem excluir categoria do client
+    r_cat_iso = client2.post("/api/editarCategoria", json=[cat_edit, "Invasao"]).json()
+    assert r_cat_iso["success"] is False
+    r_cat_del_iso = client2.post("/api/excluirCategoria", json=[cat_edit]).json()
+    assert r_cat_del_iso["success"] is False
+
+    nota = next(n for n in client.post("/api/getAnotacoes", json=[]).json() if n["id"] == nota_id)
+    assert nota["materia"] == cat_edit and nota["subcategoria"] == sub_edit
+    tar = next(t for t in client.post("/api/getTarefas", json=[]).json() if t["id"] == tar_id)
+    assert tar["categoria"] == cat_edit
+    cur = next(c for c in client.post("/api/getCursos", json=[]).json() if c["id"] == cur_id)
+    assert cur["categoria"] == cat_edit
+    mid = next(m for m in client.post("/api/getMidias", json=[]).json() if m["id"] == mid_id)
+    assert mid["categoria"] == cat_edit
+    fc = next(f for f in client.post("/api/getFlashcards", json=[]).json() if f["id"] == fc_id)
+    assert fc["categoria"] == cat_edit
+
+    subs_edit = client.post("/api/getSubcategorias", json=[cat_edit]).json()
+    assert any(s["id"] == sub_id and s["nome"] == sub_edit for s in subs_edit)
+
+    shares = client.post("/api/getCompartilhamentos", json=[]).json()
+    assert any(s["escopo"] == "categoria" and s["recursoId"] == cat_edit for s in shares["enviados"])
+
+    # 5. Excluir categoria e verificar migração para 'Outros' e limpeza de subcategorias/compartilhamentos
+    r_cat_del = client.post("/api/excluirCategoria", json=[cat_edit]).json()
+    assert r_cat_del["success"] is True
+
+    cats_after = client.post("/api/getCategorias", json=[]).json()
+    assert cat_edit not in cats_after
+
+    nota_after = next(n for n in client.post("/api/getAnotacoes", json=[]).json() if n["id"] == nota_id)
+    assert nota_after["materia"] == "Outros" and nota_after["subcategoria"] == ""
+    tar_after = next(t for t in client.post("/api/getTarefas", json=[]).json() if t["id"] == tar_id)
+    assert tar_after["categoria"] == "Outros"
+    cur_after = next(c for c in client.post("/api/getCursos", json=[]).json() if c["id"] == cur_id)
+    assert cur_after["categoria"] == "Outros"
+    mid_after = next(m for m in client.post("/api/getMidias", json=[]).json() if m["id"] == mid_id)
+    assert mid_after["categoria"] == "Outros"
+    fc_after = next(f for f in client.post("/api/getFlashcards", json=[]).json() if f["id"] == fc_id)
+    assert fc_after["categoria"] == "Outros"
+
+    assert client.post("/api/getSubcategorias", json=[cat_edit]).json() == []
+    shares_after = client.post("/api/getCompartilhamentos", json=[]).json()
+    assert not any(s["escopo"] == "categoria" and s["recursoId"] == cat_edit for s in shares_after["enviados"])
+
+    # 6. Verificar elementos novos no frontend
+    html = client.get("/").text
+    for token in ["listaCategoriasModal", "editarCategoria", "excluirCategoria", "editarSubcategoria"]:
+        assert token in html, f"Token ausente no HTML: {token}"
+
+    print("✅ Teste 27: Edição e exclusão de categorias/subcategorias (cascata + isolamento + UI) validadas!")
+
+
 if __name__ == "__main__":
     test_home()
     test_categorias()
@@ -980,4 +1140,5 @@ if __name__ == "__main__":
     test_compartilhamento_hibrido_e_permissoes()
     test_frontend_auth_e_compartilhamentos()
     test_frontend_atelier_editorial()
-    print("\n🎉 TODOS OS 26 TESTES PASSARAM COM 100% DE SUCESSO!")
+    test_editar_excluir_categorias_e_subcategorias()
+    print("\n🎉 TODOS OS 27 TESTES PASSARAM COM 100% DE SUCESSO!")

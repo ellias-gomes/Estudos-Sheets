@@ -1072,6 +1072,120 @@ def adicionar_categoria(user_id: int, nome: str):
         conn.close()
 
 
+def editar_categoria(user_id: int, nome_antigo: str, nome_novo: str):
+    """Renomeia uma categoria do usuário e atualiza todas as referências vinculadas."""
+    antigo = (nome_antigo or "").strip()
+    novo = (nome_novo or "").strip()
+    if not antigo or not novo:
+        return False, "Nome de categoria inválido."
+    if antigo == novo:
+        return True, "Nenhuma alteração realizada."
+    conn = get_connection()
+    cursor = conn.cursor()
+    try:
+        cursor.execute(
+            "SELECT id FROM categorias WHERE user_id = ? AND nome = ?",
+            (user_id, antigo),
+        )
+        if not cursor.fetchone():
+            return False, "Categoria não encontrada."
+        cursor.execute(
+            "SELECT id FROM categorias WHERE user_id = ? AND nome = ?",
+            (user_id, novo),
+        )
+        if cursor.fetchone():
+            return False, "Já existe uma categoria com esse nome!"
+
+        cursor.execute(
+            "UPDATE categorias SET nome = ? WHERE user_id = ? AND nome = ?",
+            (novo, user_id, antigo),
+        )
+        cursor.execute(
+            "UPDATE anotacoes SET materia = ? WHERE user_id = ? AND materia = ?",
+            (novo, user_id, antigo),
+        )
+        for tabela in ("tarefas", "cursos", "midias", "flashcards", "pomodoro"):
+            cursor.execute(
+                f"UPDATE {tabela} SET categoria = ? WHERE user_id = ? AND categoria = ?",
+                (novo, user_id, antigo),
+            )
+        cursor.execute(
+            "UPDATE subcategorias SET categoria = ? WHERE user_id = ? AND categoria = ?",
+            (novo, user_id, antigo),
+        )
+        cursor.execute(
+            "UPDATE compartilhamentos SET recurso_id = ? WHERE owner_user_id = ? AND escopo = 'categoria' AND recurso_id = ?",
+            (novo, user_id, antigo),
+        )
+        conn.commit()
+        return True, "Categoria atualizada com sucesso!"
+    except sqlite3.IntegrityError:
+        conn.rollback()
+        return False, "Já existe uma categoria com esse nome!"
+    finally:
+        conn.close()
+
+
+def excluir_categoria(user_id: int, nome: str):
+    """Exclui uma categoria do usuário, movendo registros vinculados para 'Outros' (ou 'Geral')."""
+    alvo = (nome or "").strip()
+    if not alvo:
+        return False, "Categoria inválida."
+    conn = get_connection()
+    cursor = conn.cursor()
+    try:
+        cursor.execute(
+            "SELECT id FROM categorias WHERE user_id = ? AND nome = ?",
+            (user_id, alvo),
+        )
+        if not cursor.fetchone():
+            return False, "Categoria não encontrada."
+
+        cursor.execute(
+            "SELECT nome FROM categorias WHERE user_id = ? AND nome != ? ORDER BY id ASC",
+            (user_id, alvo),
+        )
+        restantes = [r[0] for r in cursor.fetchall()]
+        if "Outros" in restantes:
+            destino = "Outros"
+        elif "Geral" in restantes:
+            destino = "Geral"
+        elif restantes:
+            destino = restantes[0]
+        else:
+            destino = "Geral" if alvo == "Outros" else "Outros"
+            cursor.execute(
+                "INSERT INTO categorias (user_id, nome) VALUES (?, ?)",
+                (user_id, destino),
+            )
+
+        cursor.execute(
+            "UPDATE anotacoes SET materia = ?, subcategoria = '' WHERE user_id = ? AND materia = ?",
+            (destino, user_id, alvo),
+        )
+        for tabela in ("tarefas", "cursos", "midias", "flashcards", "pomodoro"):
+            cursor.execute(
+                f"UPDATE {tabela} SET categoria = ? WHERE user_id = ? AND categoria = ?",
+                (destino, user_id, alvo),
+            )
+        cursor.execute(
+            "DELETE FROM subcategorias WHERE user_id = ? AND categoria = ?",
+            (user_id, alvo),
+        )
+        cursor.execute(
+            "DELETE FROM compartilhamentos WHERE owner_user_id = ? AND escopo = 'categoria' AND recurso_id = ?",
+            (user_id, alvo),
+        )
+        cursor.execute(
+            "DELETE FROM categorias WHERE user_id = ? AND nome = ?",
+            (user_id, alvo),
+        )
+        conn.commit()
+        return True, f"Categoria removida! Registros vinculados movidos para '{destino}'."
+    finally:
+        conn.close()
+
+
 def get_todas_subcategorias(user_id: int, categoria: str = None):
     """Retorna subcategorias cadastradas do usuário, filtradas por categoria se informada."""
     conn = get_connection()
@@ -1135,6 +1249,47 @@ def excluir_subcategoria(user_id: int, sub_id: int):
     conn.commit()
     conn.close()
     return True, "Subcategoria removida com sucesso!"
+
+
+def editar_subcategoria(user_id: int, sub_id: int, novo_nome: str):
+    """Renomeia uma subcategoria do usuário e atualiza as anotações vinculadas."""
+    novo = (novo_nome or "").strip()
+    if not novo:
+        return False, "Nome de subcategoria inválido."
+    conn = get_connection()
+    cursor = conn.cursor()
+    try:
+        cursor.execute(
+            "SELECT categoria, nome FROM subcategorias WHERE id = ? AND user_id = ?",
+            (sub_id, user_id),
+        )
+        row = cursor.fetchone()
+        if not row:
+            return False, "Subcategoria não encontrada."
+        cat, antigo = row["categoria"], row["nome"]
+        if antigo == novo:
+            return True, "Nenhuma alteração realizada."
+        cursor.execute(
+            "SELECT id FROM subcategorias WHERE user_id = ? AND categoria = ? AND nome = ?",
+            (user_id, cat, novo),
+        )
+        if cursor.fetchone():
+            return False, "Esta subcategoria já existe nesta categoria!"
+        cursor.execute(
+            "UPDATE subcategorias SET nome = ? WHERE id = ? AND user_id = ?",
+            (novo, sub_id, user_id),
+        )
+        cursor.execute(
+            "UPDATE anotacoes SET subcategoria = ? WHERE user_id = ? AND materia = ? AND subcategoria = ?",
+            (novo, user_id, cat, antigo),
+        )
+        conn.commit()
+        return True, "Subcategoria atualizada com sucesso!"
+    except sqlite3.IntegrityError:
+        conn.rollback()
+        return False, "Esta subcategoria já existe nesta categoria!"
+    finally:
+        conn.close()
 
 
 def get_dashboard(user_id: int):
