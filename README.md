@@ -1,6 +1,6 @@
 # 🚀 Study Hub & Life OS (Versão Web Local)
 
-Transformação do sistema do Google Apps Script / Google Sheets para uma aplicação Web local de altíssima performance construída com **Python (FastAPI)**, **SQLite** e o seu **Frontend completo (Quill, Kanban, Pomodoro, Flashcards, FullCalendar)**.
+Transformação do sistema do Google Apps Script / Google Sheets para uma aplicação Web local de altíssima performance construída com **Rust (Axum)** (com fallback automático para **Python/FastAPI**), **SQLite** e o seu **Frontend completo (Quill, Kanban, Pomodoro, Flashcards, FullCalendar)**.
 
 ---
 
@@ -55,8 +55,13 @@ Ou diretamente pelo Python:
 python3 start.py
 ```
 
-O navegador abrirá automaticamente em:  
-👉 **http://127.0.0.1:8000**
+O `start.py` usa o **backend em Rust (`rust_backend/`)** por padrão (compilando automaticamente na 1ª execução ou após `git pull` com alterações em `rust_backend/`) e cai automaticamente para o **backend Python (FastAPI)** caso o Cargo/Rust não esteja instalado ou a compilação falhe.
+
+- **No Termux (Android / ex: J5 Prime):** basta instalar o Rust uma única vez (`pkg install rust clang`) e continuar iniciando normalmente com `python3 start.py` ou `./iniciar.sh` após `git pull`. Em dispositivos com ≤ 3 GB de RAM (ou Termux), o compilador limita automaticamente o paralelismo (`-j 1`) para evitar falta de memória.
+- **Forçar modo Python manualmente:** `STUDY_HUB_BACKEND=python python3 start.py`
+
+O navegador abrirá automaticamente em (porta padrão `8080`, configurável via `PORT`):  
+👉 **http://127.0.0.1:8080**
 
 ---
 

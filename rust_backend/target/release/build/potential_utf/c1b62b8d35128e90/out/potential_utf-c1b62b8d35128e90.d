@@ -1,9 +1,0 @@
-/media/elliasgomes/HD_1TB/Programas/Web e Apps/Hub de Estudos e Sincronização Google/rust_backend/target/release/build/potential_utf/c1b62b8d35128e90/out/potential_utf-c1b62b8d35128e90.d: /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/potential_utf-0.1.6/src/lib.rs /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/potential_utf-0.1.6/src/uchar.rs /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/potential_utf-0.1.6/src/ustr.rs
-
-/media/elliasgomes/HD_1TB/Programas/Web e Apps/Hub de Estudos e Sincronização Google/rust_backend/target/release/build/potential_utf/c1b62b8d35128e90/out/libpotential_utf-c1b62b8d35128e90.rlib: /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/potential_utf-0.1.6/src/lib.rs /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/potential_utf-0.1.6/src/uchar.rs /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/potential_utf-0.1.6/src/ustr.rs
-
-/media/elliasgomes/HD_1TB/Programas/Web e Apps/Hub de Estudos e Sincronização Google/rust_backend/target/release/build/potential_utf/c1b62b8d35128e90/out/libpotential_utf-c1b62b8d35128e90.rmeta: /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/potential_utf-0.1.6/src/lib.rs /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/potential_utf-0.1.6/src/uchar.rs /home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/potential_utf-0.1.6/src/ustr.rs
-
-/home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/potential_utf-0.1.6/src/lib.rs:
-/home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/potential_utf-0.1.6/src/uchar.rs:
-/home/elliasgomes/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/potential_utf-0.1.6/src/ustr.rs:

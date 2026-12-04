@@ -21,6 +21,19 @@ def _cargo_bin():
     return candidato if os.path.exists(candidato) else None
 
 
+def _ram_total_mb():
+    """Lê a RAM total em MB no Linux/Termux (usado para evitar OOM no J5 Prime)."""
+    try:
+        with open("/proc/meminfo", "r", encoding="utf-8") as f:
+            for linha in f:
+                if linha.startswith("MemTotal:"):
+                    kb = int(linha.split()[1])
+                    return kb // 1024
+    except Exception:
+        pass
+    return 4096
+
+
 def _rust_desatualizado():
     """True se o binário não existe ou algum fonte Rust é mais novo que ele."""
     if not os.path.exists(RUST_BIN):
@@ -37,43 +50,88 @@ def _rust_desatualizado():
     return False
 
 
+def _compilar_rust():
+    """Compila o backend Rust com número de jobs seguro para a RAM do dispositivo."""
+    cargo = _cargo_bin()
+    if not cargo:
+        return False
+
+    import subprocess
+    env = dict(os.environ)
+    cargo_dir = os.path.dirname(cargo)
+    if cargo_dir and cargo_dir not in env.get("PATH", "").split(os.pathsep):
+        env["PATH"] = f"{cargo_dir}{os.pathsep}{env.get('PATH', '')}"
+
+    pouca_ram = bool(os.environ.get("TERMUX_VERSION")) or _ram_total_mb() <= 3072
+    jobs = "1" if pouca_ram else "2"
+    print(f"🦀 Compilando backend Rust (-j {jobs}; apenas na 1ª vez ou após atualizações)...")
+    try:
+        r = subprocess.run(
+            [cargo, "build", "--release", "-j", jobs],
+            cwd=RUST_DIR,
+            env=env,
+        )
+        return r.returncode == 0 and os.path.exists(RUST_BIN)
+    except Exception as e:
+        print(f"⚠️ Erro ao compilar Rust: {e}")
+        return False
+
+
 def _preparar_rust():
     """Compila (se necessário) e retorna True quando há binário Rust utilizável."""
-    if os.environ.get("STUDY_HUB_BACKEND", "").lower() == "python":
+    if (
+        os.environ.get("STUDY_HUB_BACKEND", "").strip().lower() == "python"
+        or os.environ.get("USE_PYTHON_BACKEND", "").strip().lower() in ("1", "true", "yes", "sim")
+    ):
         return False
     if not os.path.isdir(RUST_DIR):
         return False
     if _rust_desatualizado():
-        cargo = _cargo_bin()
-        if not cargo:
-            print("ℹ️ Rust/cargo não encontrado. Usando backend Python.")
-            return os.path.exists(RUST_BIN)
-        import subprocess
-        print("🦀 Compilando backend Rust (apenas na 1ª vez ou após atualizações)...")
-        try:
-            r = subprocess.run(
-                [cargo, "build", "--release", "-j", "1" if os.environ.get("TERMUX_VERSION") else "2"],
-                cwd=RUST_DIR,
-            )
-            if r.returncode != 0:
-                print("⚠️ Falha ao compilar o backend Rust. Usando backend Python.")
-                return os.path.exists(RUST_BIN) and False
-        except Exception as e:
-            print(f"⚠️ Erro ao compilar Rust: {e}. Usando backend Python.")
+        if not _cargo_bin():
+            print("ℹ️ Rust/cargo não encontrado. Usando backend Python como fallback.")
+            return False
+        if not _compilar_rust():
+            print("⚠️ Falha ao compilar o backend Rust. Usando backend Python como fallback.")
             return False
     return os.path.exists(RUST_BIN)
 
 
 def _executar_rust():
     """Executa o servidor Rust. Retorna código de saída, ou None se não pôde iniciar."""
+    import signal
     import subprocess
+
     env = dict(os.environ)
     env["STUDY_HUB_BASE_DIR"] = BASE_DIR
+
+    for tentativa in range(2):
+        try:
+            proc = subprocess.Popen([RUST_BIN], cwd=BASE_DIR, env=env)
+            break
+        except OSError as e:
+            # Ex.: Exec format error caso um binário de outra arquitetura exista em target/
+            if tentativa == 0 and _cargo_bin():
+                print(f"⚠️ Binário Rust incompatível ({e}). Recompilando para esta arquitetura...")
+                try:
+                    os.remove(RUST_BIN)
+                except OSError:
+                    pass
+                if _compilar_rust():
+                    continue
+            print(f"⚠️ Não foi possível iniciar o binário Rust: {e}")
+            return None
+
+    def _encaminhar_sigterm(_signum, _frame):
+        try:
+            proc.terminate()
+        except Exception:
+            pass
+
     try:
-        proc = subprocess.Popen([RUST_BIN], cwd=BASE_DIR, env=env)
-    except OSError as e:
-        print(f"⚠️ Não foi possível iniciar o binário Rust: {e}")
-        return None
+        signal.signal(signal.SIGTERM, _encaminhar_sigterm)
+    except Exception:
+        pass
+
     while True:
         try:
             return proc.wait()

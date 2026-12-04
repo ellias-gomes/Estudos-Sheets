@@ -1,1 +1,0 @@
-{"rustc":11801783704926852642,"features":"[]","declared_features":"[\"clap\", \"cli\"]","target":3618754987716034752,"profile":18318621667082045402,"path":12344958249276105241,"deps":[],"local":[{"CheckDepInfo":{"dep_info":"release/build/dotenvy/470c9d9166104635/fingerprint/dep-lib-dotenvy","fingerprint":"mtime"}}],"rustflags":[],"config":9396254390672932401,"compile_kind":0}

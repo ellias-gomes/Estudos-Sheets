@@ -56,6 +56,13 @@ __pycache__/
 htmlcov/
 
 # ========================================================
+# BACKEND RUST (artefatos de compilação locais por arquitetura)
+# ========================================================
+rust_backend/target/
+target/
+**/*.rs.bk
+
+# ========================================================
 # ARQUIVOS DO SISTEMA OPERACIONAL E EDITORES
 # ========================================================
 .DS_Store
