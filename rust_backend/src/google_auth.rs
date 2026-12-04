@@ -3,8 +3,8 @@ use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fs;
-use std::io::{Read, Write};
-use std::net::TcpListener;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpListener;
 
 use crate::config::AppConfig;
 
@@ -144,7 +144,9 @@ async fn executar_oauth_interativo(
     cred_path: &std::path::Path,
 ) -> Result<GoogleTokenData, String> {
     let cs = ler_client_secret(cred_path)?;
-    let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .map_err(|e| e.to_string())?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
     let redirect_uri = format!("http://localhost:{}/", port);
     let scope_str = SCOPES.join(" ");
@@ -159,7 +161,7 @@ async fn executar_oauth_interativo(
 
     println!("\n🌐 Abrindo navegador para autorizar acesso ao Google Drive e Google Calendar...");
     println!(
-        "👉 Caso o navegador não abra automaticamente, acesse:\n   {}\n",
+        "👉 Caso o navegador não abra automaticamente, acesse (timeout 120s):\n   {}\n",
         auth_url
     );
 
@@ -172,36 +174,40 @@ async fn executar_oauth_interativo(
                 .spawn()
         });
 
-    let code = tokio::task::spawn_blocking(move || -> Result<String, String> {
-        let (mut stream, _) = listener.accept().map_err(|e| e.to_string())?;
-        let mut buf = [0u8; 4096];
-        let n = stream.read(&mut buf).map_err(|e| e.to_string())?;
-        let req_str = String::from_utf8_lossy(&buf[..n]);
-        let first_line = req_str.lines().next().unwrap_or("");
-        let path_part = first_line.split_whitespace().nth(1).unwrap_or("");
-        let query = path_part.split_once('?').map(|(_, q)| q).unwrap_or("");
+    let accept_res = tokio::time::timeout(
+        std::time::Duration::from_secs(120),
+        listener.accept(),
+    )
+    .await
+    .map_err(|_| "Tempo limite (120s) aguardando autorização no navegador. Iniciando servidor mesmo assim.".to_string())?;
 
-        let mut code_found = None;
-        for pair in query.split('&') {
-            if let Some((k, v)) = pair.split_once('=') {
-                if k == "code" {
-                    let decoded = percent_encoding::percent_decode_str(v)
-                        .decode_utf8_lossy()
-                        .to_string();
-                    code_found = Some(decoded);
-                    break;
-                }
+    let (mut stream, _) = accept_res.map_err(|e| e.to_string())?;
+    let mut buf = [0u8; 4096];
+    let n = stream.read(&mut buf).await.map_err(|e| e.to_string())?;
+    let req_str = String::from_utf8_lossy(&buf[..n]);
+    let first_line = req_str.lines().next().unwrap_or("");
+    let path_part = first_line.split_whitespace().nth(1).unwrap_or("");
+    let query = path_part.split_once('?').map(|(_, q)| q).unwrap_or("");
+
+    let mut code_found = None;
+    for pair in query.split('&') {
+        if let Some((k, v)) = pair.split_once('=') {
+            if k == "code" {
+                let decoded = percent_encoding::percent_decode_str(v)
+                    .decode_utf8_lossy()
+                    .to_string();
+                code_found = Some(decoded);
+                break;
             }
         }
+    }
 
-        let html = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\n\r\n<html><body style='font-family:sans-serif;text-align:center;padding:40px'><h2>✅ Autorização concluída!</h2><p>Você já pode fechar esta aba e voltar ao Study Hub.</p></body></html>";
-        let _ = stream.write_all(html.as_bytes());
-        let _ = stream.flush();
+    let html = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\n\r\n<html><body style='font-family:sans-serif;text-align:center;padding:40px'><h2>✅ Autorização concluída!</h2><p>Você já pode fechar esta aba e voltar ao Study Hub.</p></body></html>";
+    let _ = stream.write_all(html.as_bytes()).await;
+    let _ = stream.flush().await;
 
-        code_found.ok_or_else(|| "Código de autorização não recebido no callback OAuth2.".to_string())
-    })
-    .await
-    .map_err(|e| e.to_string())??;
+    let code = code_found
+        .ok_or_else(|| "Código de autorização não recebido no callback OAuth2.".to_string())?;
 
     let form = [
         ("code", code.as_str()),

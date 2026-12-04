@@ -86,12 +86,17 @@ async fn main() {
                 .unwrap_or("Sincronizado.");
             println!("📥 {}", msg);
         } else if status_str == "pendente_autorizacao" {
-            println!("🔑 credentials.json detectado. Abrindo navegador para autorizar Google Drive e Google Calendar...");
-            match get_google_access_token(&cfg, false, true).await {
-                Ok(_) => {
-                    println!("✅ Autorizado com sucesso! Google Drive e Google Calendar conectados.")
+            if skip_browser {
+                println!("ℹ️ credentials.json detectado, mas token.json ainda não existe neste servidor (Termux/SSH).");
+                println!("   Iniciando servidor normalmente sem bloqueio. Para ativar Google Drive/Calendar, copie o arquivo token.json para esta pasta.");
+            } else {
+                println!("🔑 credentials.json detectado. Abrindo navegador para autorizar Google Drive e Google Calendar...");
+                match get_google_access_token(&cfg, false, true).await {
+                    Ok(_) => {
+                        println!("✅ Autorizado com sucesso! Google Drive e Google Calendar conectados.")
+                    }
+                    Err(err) => println!("⚠️ Não foi possível autorizar agora: {}", err),
                 }
-                Err(err) => println!("⚠️ Não foi possível autorizar agora: {}", err),
             }
         } else {
             let msg = st
