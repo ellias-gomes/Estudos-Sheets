@@ -162,6 +162,15 @@ async fn main() {
         .route("/api/infoRede", get(handlers::rota_info_rede))
         // RPC genérico (48 funções)
         .route("/api/:func_name", post(handlers::generic_api_endpoint))
+        // Ícones e manifesto públicos (PWA / favicon)
+        .route("/favicon.ico", get(handlers::favicon_ico))
+        .route("/favicon.svg", get(handlers::favicon_svg))
+        .route("/apple-touch-icon.png", get(handlers::apple_touch_icon))
+        .route(
+            "/manifest.webmanifest",
+            get(handlers::manifest_webmanifest),
+        )
+        .route("/static/:filename", get(handlers::servir_static_publico))
         // Frontend SPA
         .route("/", get(handlers::home))
         .layer(DefaultBodyLimit::max(50 * 1024 * 1024))

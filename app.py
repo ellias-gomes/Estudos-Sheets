@@ -1432,6 +1432,55 @@ async def generic_api_endpoint(func_name: str, request: Request):
         return JSONResponse(status_code=500, content={"error": str(e), "success": False, "message": str(e)})
 
 
+PUBLIC_STATIC_FILES = {
+    "favicon.svg": "image/svg+xml",
+    "favicon.ico": "image/x-icon",
+    "apple-touch-icon.png": "image/png",
+    "icon-192.png": "image/png",
+    "icon-512.png": "image/png",
+    "manifest.webmanifest": "application/manifest+json",
+}
+
+
+def _servir_estatico_publico(filename: str):
+    media_type = PUBLIC_STATIC_FILES.get(filename)
+    if not media_type:
+        return JSONResponse(status_code=404, content={"error": "Arquivo não encontrado."})
+    target = os.path.join(STATIC_DIR, filename)
+    if not os.path.isfile(target):
+        return JSONResponse(status_code=404, content={"error": "Arquivo não encontrado."})
+    return FileResponse(
+        target,
+        media_type=media_type,
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
+
+
+@app.get("/favicon.ico")
+async def favicon_ico():
+    return _servir_estatico_publico("favicon.ico")
+
+
+@app.get("/favicon.svg")
+async def favicon_svg():
+    return _servir_estatico_publico("favicon.svg")
+
+
+@app.get("/apple-touch-icon.png")
+async def apple_touch_icon():
+    return _servir_estatico_publico("apple-touch-icon.png")
+
+
+@app.get("/manifest.webmanifest")
+async def manifest_webmanifest():
+    return _servir_estatico_publico("manifest.webmanifest")
+
+
+@app.get("/static/{filename}")
+async def servir_static_publico(filename: str):
+    return _servir_estatico_publico(filename)
+
+
 # Rota principal para a aplicação
 @app.get("/", response_class=HTMLResponse)
 async def home():

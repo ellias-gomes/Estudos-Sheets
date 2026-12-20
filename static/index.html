@@ -7,6 +7,11 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Study Hub &amp; Life OS</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20512%20512%27%3E%3Cdefs%3E%3ClinearGradient%20id%3D%27bg%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%271%27%20y2%3D%271%27%3E%3Cstop%20offset%3D%270%25%27%20stop-color%3D%27%23CC5D35%27%2F%3E%3Cstop%20offset%3D%2752%25%27%20stop-color%3D%27%23B84B28%27%2F%3E%3Cstop%20offset%3D%27100%25%27%20stop-color%3D%27%238C351A%27%2F%3E%3C%2FlinearGradient%3E%3ClinearGradient%20id%3D%27iv%27%20x1%3D%270.2%27%20y1%3D%270%27%20x2%3D%270.8%27%20y2%3D%271%27%3E%3Cstop%20offset%3D%270%25%27%20stop-color%3D%27%23FFFEFB%27%2F%3E%3Cstop%20offset%3D%27100%25%27%20stop-color%3D%27%23F2ECE0%27%2F%3E%3C%2FlinearGradient%3E%3Cmask%20id%3D%27q%27%3E%3Crect%20width%3D%27512%27%20height%3D%27512%27%20fill%3D%27white%27%2F%3E%3Cpath%20d%3D%27M148%20346%20Q236%20254%20344%20160%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%2718%27%20stroke-linecap%3D%27round%27%2F%3E%3Cpath%20d%3D%27M292%20204%20L408%20160%20L400%20194%20L304%20220%20Z%27%20fill%3D%27black%27%2F%3E%3C%2Fmask%3E%3C%2Fdefs%3E%3Crect%20width%3D%27512%27%20height%3D%27512%27%20rx%3D%27116%27%20fill%3D%27url(%23bg)%27%2F%3E%3Crect%20x%3D%2714%27%20y%3D%2714%27%20width%3D%27484%27%20height%3D%27484%27%20rx%3D%27104%27%20fill%3D%27none%27%20stroke%3D%27%23FFFEFB%27%20stroke-opacity%3D%270.14%27%20stroke-width%3D%275%27%2F%3E%3Cpath%20mask%3D%27url(%23q)%27%20fill%3D%27url(%23iv)%27%20d%3D%27M394%20102%20C314%20102%20232%20142%20180%20212%20C148%20255%20135%20296%20134%20334%20L108%20394%20C105%20402%20114%20409%20121%20403%20L172%20346%20C234%20342%20302%20310%20348%20258%20C382%20218%20400%20162%20394%20102%20Z%27%2F%3E%3C%2Fsvg%3E">
+  <link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48" href="/favicon.ico">
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/manifest.webmanifest">
   <script>
     (function() {
       try {
@@ -829,8 +834,28 @@
 
     <div id="telaAuthCard" class="atelier-card w-full max-w-md overflow-hidden my-auto" style="border-radius: 18px; box-shadow: var(--shadow-pop) !important;">
       <div class="px-7 pt-7 pb-5 text-center space-y-2 border-b" style="border-color: var(--border-subtle);">
-        <div class="inline-flex items-center justify-center w-11 h-11 rounded-xl mb-1" style="background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-border);">
-          <i class="fa-solid fa-feather-pointed text-lg"></i>
+        <div class="inline-flex items-center justify-center w-11 h-11 rounded-xl mb-1 overflow-hidden shadow-sm">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" class="w-11 h-11" aria-hidden="true">
+            <defs>
+              <linearGradient id="brandBgAuth" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#CC5D35"/>
+                <stop offset="52%" stop-color="#B84B28"/>
+                <stop offset="100%" stop-color="#8C351A"/>
+              </linearGradient>
+              <linearGradient id="brandIvoryAuth" x1="0.2" y1="0" x2="0.8" y2="1">
+                <stop offset="0%" stop-color="#FFFEFB"/>
+                <stop offset="100%" stop-color="#F2ECE0"/>
+              </linearGradient>
+              <mask id="brandQuillAuth">
+                <rect width="512" height="512" fill="white"/>
+                <path d="M148 346 Q236 254 344 160" fill="none" stroke="black" stroke-width="18" stroke-linecap="round"/>
+                <path d="M292 204 L408 160 L400 194 L304 220 Z" fill="black"/>
+              </mask>
+            </defs>
+            <rect width="512" height="512" rx="116" fill="url(#brandBgAuth)"/>
+            <rect x="14" y="14" width="484" height="484" rx="104" fill="none" stroke="#FFFEFB" stroke-opacity="0.14" stroke-width="5"/>
+            <path mask="url(#brandQuillAuth)" fill="url(#brandIvoryAuth)" d="M394 102 C314 102 232 142 180 212 C148 255 135 296 134 334 L108 394 C105 402 114 409 121 403 L172 346 C234 342 302 310 348 258 C382 218 400 162 394 102 Z"/>
+          </svg>
         </div>
         <h1 class="font-editorial text-2xl font-semibold tracking-tight" style="color: var(--text-primary);">Study Hub &amp; Life OS</h1>
         <p class="text-xs" style="color: var(--text-muted);">Seu ateliê pessoal de estudos, leituras e projetos</p>
@@ -927,8 +952,28 @@
   <aside id="sidebarPrincipal" class="atelier-sidebar fixed md:static inset-y-0 left-0 z-40 w-64 max-w-[85vw] h-full flex flex-col transition-transform duration-300 transform -translate-x-full md:translate-x-0 flex-shrink-0">
     <div class="px-4 py-4 flex items-center justify-between border-b" style="border-color: var(--border-subtle);">
       <div class="flex items-center space-x-2.5 min-w-0">
-        <span class="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style="background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-border);">
-          <i class="fa-solid fa-feather-pointed text-sm"></i>
+        <span class="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 overflow-hidden shadow-sm">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" class="w-8 h-8" aria-hidden="true">
+            <defs>
+              <linearGradient id="brandBgNav" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#CC5D35"/>
+                <stop offset="52%" stop-color="#B84B28"/>
+                <stop offset="100%" stop-color="#8C351A"/>
+              </linearGradient>
+              <linearGradient id="brandIvoryNav" x1="0.2" y1="0" x2="0.8" y2="1">
+                <stop offset="0%" stop-color="#FFFEFB"/>
+                <stop offset="100%" stop-color="#F2ECE0"/>
+              </linearGradient>
+              <mask id="brandQuillNav">
+                <rect width="512" height="512" fill="white"/>
+                <path d="M148 346 Q236 254 344 160" fill="none" stroke="black" stroke-width="18" stroke-linecap="round"/>
+                <path d="M292 204 L408 160 L400 194 L304 220 Z" fill="black"/>
+              </mask>
+            </defs>
+            <rect width="512" height="512" rx="116" fill="url(#brandBgNav)"/>
+            <rect x="14" y="14" width="484" height="484" rx="104" fill="none" stroke="#FFFEFB" stroke-opacity="0.14" stroke-width="5"/>
+            <path mask="url(#brandQuillNav)" fill="url(#brandIvoryNav)" d="M394 102 C314 102 232 142 180 212 C148 255 135 296 134 334 L108 394 C105 402 114 409 121 403 L172 346 C234 342 302 310 348 258 C382 218 400 162 394 102 Z"/>
+          </svg>
         </span>
         <div class="min-w-0">
           <span class="font-editorial text-lg font-semibold tracking-tight block leading-none" style="color: var(--text-primary);">Study Hub</span>

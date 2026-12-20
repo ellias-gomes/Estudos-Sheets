@@ -822,6 +822,69 @@ pub async fn rota_info_rede(State(cfg): State<SharedState>, headers: HeaderMap) 
     json_resp(StatusCode::OK, build_info_rede(&cfg))
 }
 
+fn servir_estatico_publico_impl(cfg: &AppConfig, filename: &str) -> Response {
+    let media_type = match filename {
+        "favicon.svg" => "image/svg+xml",
+        "favicon.ico" => "image/x-icon",
+        "apple-touch-icon.png" | "icon-192.png" | "icon-512.png" => "image/png",
+        "manifest.webmanifest" => "application/manifest+json",
+        _ => {
+            return json_resp(
+                StatusCode::NOT_FOUND,
+                json!({"error": "Arquivo não encontrado."}),
+            );
+        }
+    };
+
+    let target = cfg.static_dir.join(filename);
+    if !target.is_file() {
+        return json_resp(
+            StatusCode::NOT_FOUND,
+            json!({"error": "Arquivo não encontrado."}),
+        );
+    }
+
+    match fs::read(&target) {
+        Ok(data) => {
+            let mut resp = (StatusCode::OK, data).into_response();
+            resp.headers_mut()
+                .insert(header::CONTENT_TYPE, HeaderValue::from_static(media_type));
+            resp.headers_mut().insert(
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("public, max-age=86400"),
+            );
+            resp
+        }
+        Err(_) => json_resp(
+            StatusCode::NOT_FOUND,
+            json!({"error": "Arquivo não encontrado."}),
+        ),
+    }
+}
+
+pub async fn favicon_ico(State(cfg): State<SharedState>) -> Response {
+    servir_estatico_publico_impl(&cfg, "favicon.ico")
+}
+
+pub async fn favicon_svg(State(cfg): State<SharedState>) -> Response {
+    servir_estatico_publico_impl(&cfg, "favicon.svg")
+}
+
+pub async fn apple_touch_icon(State(cfg): State<SharedState>) -> Response {
+    servir_estatico_publico_impl(&cfg, "apple-touch-icon.png")
+}
+
+pub async fn manifest_webmanifest(State(cfg): State<SharedState>) -> Response {
+    servir_estatico_publico_impl(&cfg, "manifest.webmanifest")
+}
+
+pub async fn servir_static_publico(
+    State(cfg): State<SharedState>,
+    AxumPath(filename): AxumPath<String>,
+) -> Response {
+    servir_estatico_publico_impl(&cfg, &filename)
+}
+
 pub async fn home(State(cfg): State<SharedState>) -> Response {
     let mut index_path = cfg.static_dir.join("index.html");
     if !index_path.exists() {
