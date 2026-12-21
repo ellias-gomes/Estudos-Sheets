@@ -11,7 +11,7 @@ use rusqlite::params;
 use serde_json::{json, Value};
 use std::fs;
 use std::sync::{Arc, OnceLock};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::auth::{
     self, clear_cookie_header_value, criar_sessao, extrair_token_headers, hash_senha,
@@ -34,6 +34,7 @@ use crate::db::{
 };
 use crate::gcalendar_sync::{obter_eventos_google_calendar, sincronizar_tarefas_google_calendar};
 use crate::gdrive_sync::{enviar_backup_para_drive, restaurar_backup_do_drive, status_drive};
+use crate::google_auth::get_google_access_token;
 use crate::importer::{exportar_todos_dados, importar_arquivo_json, importar_arquivo_xlsx};
 use crate::media_fetcher::buscar_metadados_midia;
 
@@ -820,6 +821,627 @@ pub async fn rota_info_rede(State(cfg): State<SharedState>, headers: HeaderMap) 
         return nao_autenticado_response();
     }
     json_resp(StatusCode::OK, build_info_rede(&cfg))
+}
+
+// ================= ROTAS DE CONFIGURAÇÃO DE APIs (AI STUDIO & GOOGLE DRIVE) =================
+
+const DEFAULT_GEMINI_MODEL: &str = "gemini-2.5-flash";
+
+fn gemini_modelos_padrao() -> Value {
+    json!([
+        {"id": "gemini-2.5-flash", "name": "Gemini 2.5 Flash", "description": "Rápido e equilibrado (recomendado)"},
+        {"id": "gemini-2.5-pro", "name": "Gemini 2.5 Pro", "description": "Raciocínio avançado e sínteses profundas"},
+        {"id": "gemini-2.5-flash-lite", "name": "Gemini 2.5 Flash-Lite", "description": "Ultra leve e econômico"},
+        {"id": "gemini-2.0-flash", "name": "Gemini 2.0 Flash", "description": "Geração anterior rápida e estável"},
+        {"id": "gemini-1.5-pro", "name": "Gemini 1.5 Pro", "description": "Contexto longo clássico"},
+        {"id": "gemini-1.5-flash", "name": "Gemini 1.5 Flash", "description": "Leve e econômico (legado)"}
+    ])
+}
+
+fn sanitizar_modelo_gemini(raw: &str) -> String {
+    let trimmed = raw.trim();
+    let m = trimmed.strip_prefix("models/").unwrap_or(trimmed);
+    let valido = m.len() >= 2
+        && m.len() <= 100
+        && m.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'));
+    if valido {
+        m.to_string()
+    } else {
+        DEFAULT_GEMINI_MODEL.to_string()
+    }
+}
+
+fn mascarar_segredo(raw: &str) -> String {
+    let v = raw.trim();
+    if v.is_empty() {
+        return String::new();
+    }
+    let chars: Vec<char> = v.chars().collect();
+    if chars.len() <= 8 {
+        return "•".repeat(chars.len());
+    }
+    let prefix: String = chars[..4].iter().collect();
+    let suffix: String = chars[chars.len() - 4..].iter().collect();
+    format!("{}••••••{}", prefix, suffix)
+}
+
+fn obter_chave_e_fonte_gemini(cfg: &AppConfig, user_id: i64) -> (String, &'static str) {
+    if let Some(db_key) = get_config(cfg, user_id, "GEMINI_API_KEY") {
+        let trimmed = db_key.trim().to_string();
+        if !trimmed.is_empty() {
+            return (trimmed, "db");
+        }
+    }
+    if let Some(env_key) = cfg.gemini_api_key_env() {
+        return (env_key, "env");
+    }
+    (String::new(), "none")
+}
+
+fn resumo_config_gemini(cfg: &AppConfig, user_id: i64) -> Value {
+    let (key, source) = obter_chave_e_fonte_gemini(cfg, user_id);
+    let modelo_raw = get_config(cfg, user_id, "GEMINI_MODEL")
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| cfg.gemini_model_env())
+        .unwrap_or_else(|| DEFAULT_GEMINI_MODEL.to_string());
+    let modelo = sanitizar_modelo_gemini(&modelo_raw);
+    json!({
+        "hasKey": !key.is_empty(),
+        "keySource": source,
+        "maskedKey": mascarar_segredo(&key),
+        "model": modelo,
+        "defaultModel": DEFAULT_GEMINI_MODEL,
+        "modelosSugeridos": gemini_modelos_padrao(),
+    })
+}
+
+fn resumo_config_drive(cfg: &AppConfig) -> Value {
+    let st = status_drive(cfg);
+    let cred_path = cfg.credentials_path();
+    let token_path = cfg.token_path();
+    let tem_cred = cred_path.exists();
+    let tem_token = token_path.exists();
+
+    let cred_info = if tem_cred {
+        let file_name = cred_path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("credentials.json")
+            .to_string();
+        match fs::read_to_string(&cred_path)
+            .ok()
+            .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+        {
+            Some(raw) => {
+                let (client_type, sec) = if let Some(inst) = raw.get("installed") {
+                    ("installed", inst)
+                } else if let Some(web) = raw.get("web") {
+                    ("web", web)
+                } else {
+                    ("desconhecido", &Value::Null)
+                };
+                let project_id = sec.get("project_id").and_then(|v| v.as_str()).unwrap_or("");
+                let client_id = sec.get("client_id").and_then(|v| v.as_str()).unwrap_or("");
+                json!({
+                    "clientType": client_type,
+                    "projectId": project_id,
+                    "clientIdMasked": mascarar_segredo(client_id),
+                    "fileName": file_name,
+                })
+            }
+            None => json!({
+                "clientType": "invalido",
+                "projectId": "",
+                "clientIdMasked": "",
+                "fileName": file_name,
+            }),
+        }
+    } else {
+        Value::Null
+    };
+
+    let token_info = if tem_token {
+        let file_name = token_path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("token.json")
+            .to_string();
+        match fs::read_to_string(&token_path)
+            .ok()
+            .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+        {
+            Some(td) => {
+                let scopes = td
+                    .get("scopes")
+                    .cloned()
+                    .unwrap_or_else(|| Value::Array(Vec::new()));
+                let expiry = td.get("expiry").and_then(|v| v.as_str()).unwrap_or("");
+                let has_refresh = td
+                    .get("refresh_token")
+                    .and_then(|v| v.as_str())
+                    .map(|s| !s.is_empty())
+                    .unwrap_or(false);
+                json!({
+                    "scopes": scopes,
+                    "expiry": expiry,
+                    "hasRefreshToken": has_refresh,
+                    "fileName": file_name,
+                })
+            }
+            None => json!({
+                "scopes": [],
+                "expiry": "",
+                "hasRefreshToken": false,
+                "fileName": file_name,
+            }),
+        }
+    } else {
+        Value::Null
+    };
+
+    json!({
+        "status": st.get("status").and_then(|v| v.as_str()).unwrap_or("nao_configurado"),
+        "mensagem": st.get("mensagem").and_then(|v| v.as_str()).unwrap_or(""),
+        "syncEnabled": cfg.is_drive_sync_enabled(),
+        "folderName": cfg.drive_folder_name(),
+        "hasCredentials": tem_cred,
+        "credentialsInfo": cred_info,
+        "hasToken": tem_token,
+        "tokenInfo": token_info,
+    })
+}
+
+pub async fn rota_get_apis_config(State(cfg): State<SharedState>, headers: HeaderMap) -> Response {
+    let Some(user) = obter_usuario_request(&cfg, &headers) else {
+        return nao_autenticado_response();
+    };
+    json_resp(
+        StatusCode::OK,
+        json!({
+            "gemini": resumo_config_gemini(&cfg, user.id),
+            "drive": resumo_config_drive(&cfg),
+            "isAdmin": user.is_admin,
+        }),
+    )
+}
+
+pub async fn rota_salvar_apis_gemini(
+    State(cfg): State<SharedState>,
+    headers: HeaderMap,
+    body_bytes: Bytes,
+) -> Response {
+    let Some(user) = obter_usuario_request(&cfg, &headers) else {
+        return nao_autenticado_response();
+    };
+    let body: Value = serde_json::from_slice(&body_bytes).unwrap_or_else(|_| json!({}));
+
+    if body.get("clearKey").and_then(|v| v.as_bool()).unwrap_or(false) {
+        set_config(&cfg, user.id, "GEMINI_API_KEY", "");
+    } else if let Some(key) = body.get("apiKey").and_then(|v| v.as_str()) {
+        let trimmed = key.trim();
+        if !trimmed.is_empty() {
+            set_config(&cfg, user.id, "GEMINI_API_KEY", trimmed);
+        }
+    }
+
+    if let Some(model) = body.get("model").and_then(|v| v.as_str()) {
+        if !model.trim().is_empty() {
+            let limpo = sanitizar_modelo_gemini(model);
+            set_config(&cfg, user.id, "GEMINI_MODEL", &limpo);
+        }
+    }
+
+    json_resp(
+        StatusCode::OK,
+        json!({
+            "success": true,
+            "message": "Configurações do Google AI Studio salvas com sucesso!",
+            "gemini": resumo_config_gemini(&cfg, user.id),
+        }),
+    )
+}
+
+pub async fn rota_listar_modelos_gemini(
+    State(cfg): State<SharedState>,
+    headers: HeaderMap,
+    body_bytes: Bytes,
+) -> Response {
+    let Some(user) = obter_usuario_request(&cfg, &headers) else {
+        return nao_autenticado_response();
+    };
+    let body: Value = serde_json::from_slice(&body_bytes).unwrap_or_else(|_| json!({}));
+    let body_key = body
+        .get("apiKey")
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim().to_string())
+        .unwrap_or_default();
+
+    let api_key = if !body_key.is_empty() {
+        body_key
+    } else {
+        obter_chave_e_fonte_gemini(&cfg, user.id).0
+    };
+
+    if api_key.is_empty() {
+        return json_resp(
+            StatusCode::OK,
+            json!({
+                "success": false,
+                "modelos": gemini_modelos_padrao(),
+                "message": "Informe ou salve uma API Key do AI Studio para consultar os modelos disponíveis na sua conta.",
+            }),
+        );
+    }
+
+    let url = format!(
+        "https://generativelanguage.googleapis.com/v1beta/models?key={}&pageSize=100",
+        api_key
+    );
+    let resp = match cfg
+        .http_client
+        .get(&url)
+        .timeout(Duration::from_secs(20))
+        .send()
+        .await
+    {
+        Ok(r) => r,
+        Err(e) => {
+            return json_resp(
+                StatusCode::OK,
+                json!({
+                    "success": false,
+                    "modelos": gemini_modelos_padrao(),
+                    "message": format!("Falha ao listar modelos do AI Studio: {}", e),
+                }),
+            );
+        }
+    };
+
+    let data: Value = resp.json().await.unwrap_or_else(|_| json!({}));
+    if let Some(err) = data.get("error") {
+        let msg = err.get("message").and_then(|v| v.as_str()).unwrap_or("");
+        return json_resp(
+            StatusCode::OK,
+            json!({
+                "success": false,
+                "modelos": gemini_modelos_padrao(),
+                "message": format!("Erro ao consultar AI Studio: {}", msg),
+            }),
+        );
+    }
+
+    let mut modelos: Vec<(u8, String, Value)> = Vec::new();
+    if let Some(arr) = data.get("models").and_then(|v| v.as_array()) {
+        for m in arr {
+            let suporta = m
+                .get("supportedGenerationMethods")
+                .and_then(|v| v.as_array())
+                .map(|methods| {
+                    methods
+                        .iter()
+                        .any(|x| x.as_str() == Some("generateContent"))
+                })
+                .unwrap_or(false);
+            if !suporta {
+                continue;
+            }
+            let raw_name = m.get("name").and_then(|v| v.as_str()).unwrap_or("");
+            let mid = raw_name.strip_prefix("models/").unwrap_or(raw_name).trim();
+            if mid.is_empty() || mid.contains("embedding") || mid.contains("aqa") {
+                continue;
+            }
+            let display_name = m
+                .get("displayName")
+                .and_then(|v| v.as_str())
+                .unwrap_or(mid);
+            let desc: String = m
+                .get("description")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .chars()
+                .take(120)
+                .collect();
+            let prio = if mid.starts_with("gemini-2.5") {
+                0
+            } else if mid.starts_with("gemini-2") {
+                1
+            } else {
+                2
+            };
+            modelos.push((
+                prio,
+                mid.to_string(),
+                json!({"id": mid, "name": display_name, "description": desc}),
+            ));
+        }
+    }
+    modelos.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    let total = modelos.len();
+    let lista_json: Value = if modelos.is_empty() {
+        gemini_modelos_padrao()
+    } else {
+        Value::Array(modelos.into_iter().map(|(_, _, v)| v).collect())
+    };
+
+    json_resp(
+        StatusCode::OK,
+        json!({
+            "success": true,
+            "modelos": lista_json,
+            "message": format!("{} modelos compatíveis carregados do Google AI Studio.", total),
+        }),
+    )
+}
+
+pub async fn rota_testar_gemini(
+    State(cfg): State<SharedState>,
+    headers: HeaderMap,
+    body_bytes: Bytes,
+) -> Response {
+    let Some(user) = obter_usuario_request(&cfg, &headers) else {
+        return nao_autenticado_response();
+    };
+    let body: Value = serde_json::from_slice(&body_bytes).unwrap_or_else(|_| json!({}));
+    let body_key = body
+        .get("apiKey")
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim().to_string())
+        .unwrap_or_default();
+
+    let api_key = if !body_key.is_empty() {
+        body_key
+    } else {
+        obter_chave_e_fonte_gemini(&cfg, user.id).0
+    };
+    if api_key.is_empty() {
+        return json_resp(
+            StatusCode::OK,
+            json!({"success": false, "message": "Nenhuma API Key configurada para testar."}),
+        );
+    }
+
+    let modelo_raw = body
+        .get("model")
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .or_else(|| get_config(&cfg, user.id, "GEMINI_MODEL").filter(|s| !s.trim().is_empty()))
+        .or_else(|| cfg.gemini_model_env())
+        .unwrap_or_else(|| DEFAULT_GEMINI_MODEL.to_string());
+    let modelo = sanitizar_modelo_gemini(&modelo_raw);
+
+    let inicio = Instant::now();
+    let url = format!(
+        "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent?key={}",
+        modelo, api_key
+    );
+    let payload = json!({
+        "contents": [{"parts": [{"text": "Responda apenas com a palavra OK."}]}],
+        "generationConfig": {"maxOutputTokens": 16}
+    });
+
+    let resp = match cfg
+        .http_client
+        .post(&url)
+        .json(&payload)
+        .timeout(Duration::from_secs(25))
+        .send()
+        .await
+    {
+        Ok(r) => r,
+        Err(e) => {
+            return json_resp(
+                StatusCode::OK,
+                json!({"success": false, "model": modelo, "message": format!("Erro ao testar conexão com {}: {}", modelo, e)}),
+            );
+        }
+    };
+
+    let latencia_ms = inicio.elapsed().as_millis() as u64;
+    let data: Value = resp.json().await.unwrap_or_else(|_| json!({}));
+    if let Some(err) = data.get("error") {
+        let msg = err.get("message").and_then(|v| v.as_str()).unwrap_or("");
+        return json_resp(
+            StatusCode::OK,
+            json!({
+                "success": false,
+                "model": modelo,
+                "latencyMs": latencia_ms,
+                "message": format!("Erro na API Gemini ({}): {}", modelo, msg),
+            }),
+        );
+    }
+
+    let texto = data
+        .pointer("/candidates/0/content/parts/0/text")
+        .and_then(|v| v.as_str())
+        .unwrap_or("OK")
+        .trim()
+        .to_string();
+
+    json_resp(
+        StatusCode::OK,
+        json!({
+            "success": true,
+            "model": modelo,
+            "latencyMs": latencia_ms,
+            "reply": if texto.is_empty() { "OK".to_string() } else { texto },
+            "message": format!("Conexão confirmada com {} ({} ms)!", modelo, latencia_ms),
+        }),
+    )
+}
+
+pub async fn rota_salvar_drive_config(
+    State(cfg): State<SharedState>,
+    headers: HeaderMap,
+    body_bytes: Bytes,
+) -> Response {
+    let Some(user) = obter_usuario_request(&cfg, &headers) else {
+        return nao_autenticado_response();
+    };
+    if !user.is_admin {
+        return json_resp(
+            StatusCode::FORBIDDEN,
+            json!({"success": false, "message": "Apenas o administrador pode alterar as configurações da API do Google Drive."}),
+        );
+    }
+    let body: Value = serde_json::from_slice(&body_bytes).unwrap_or_else(|_| json!({}));
+
+    let mut env_updates: Vec<(&str, String)> = Vec::new();
+    if let Some(sync_enabled) = body.get("syncEnabled").and_then(|v| v.as_bool()) {
+        env_updates.push((
+            "GOOGLE_DRIVE_SYNC_ENABLED",
+            if sync_enabled { "true" } else { "false" }.to_string(),
+        ));
+    }
+    if let Some(folder) = body.get("folderName").and_then(|v| v.as_str()) {
+        let trimmed = folder.trim();
+        if !trimmed.is_empty() {
+            env_updates.push(("GOOGLE_DRIVE_FOLDER_NAME", trimmed.to_string()));
+        }
+    }
+
+    if let Some(cred_raw) = body.get("credentialsJson").and_then(|v| v.as_str()) {
+        let trimmed = cred_raw.trim();
+        if !trimmed.is_empty() {
+            let parsed: Value = match serde_json::from_str(trimmed) {
+                Ok(v) => v,
+                Err(e) => {
+                    return json_resp(
+                        StatusCode::BAD_REQUEST,
+                        json!({"success": false, "message": format!("JSON inválido em credentials.json: {}", e)}),
+                    );
+                }
+            };
+            let sec = parsed.get("installed").or_else(|| parsed.get("web"));
+            let valido = sec
+                .map(|s| {
+                    s.get("client_id").and_then(|v| v.as_str()).map(|x| !x.is_empty()).unwrap_or(false)
+                        && s.get("client_secret").and_then(|v| v.as_str()).map(|x| !x.is_empty()).unwrap_or(false)
+                })
+                .unwrap_or(false);
+            if !valido {
+                return json_resp(
+                    StatusCode::BAD_REQUEST,
+                    json!({"success": false, "message": "credentials.json inválido: precisa conter a seção 'installed' ou 'web' com client_id e client_secret."}),
+                );
+            }
+            let pretty = serde_json::to_string_pretty(&parsed).unwrap_or_else(|_| trimmed.to_string());
+            if let Err(e) = fs::write(cfg.credentials_path(), pretty) {
+                return json_resp(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    json!({"success": false, "message": format!("Erro ao gravar credentials.json: {}", e)}),
+                );
+            }
+        }
+    }
+
+    if !env_updates.is_empty() {
+        if let Err(e) = cfg.atualizar_env_vars(&env_updates) {
+            return json_resp(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                json!({"success": false, "message": e}),
+            );
+        }
+    }
+
+    json_resp(
+        StatusCode::OK,
+        json!({
+            "success": true,
+            "message": "Configurações do Google Drive salvas com sucesso!",
+            "drive": resumo_config_drive(&cfg),
+        }),
+    )
+}
+
+pub async fn rota_autorizar_drive(State(cfg): State<SharedState>, headers: HeaderMap) -> Response {
+    let Some(user) = obter_usuario_request(&cfg, &headers) else {
+        return nao_autenticado_response();
+    };
+    if !user.is_admin {
+        return json_resp(
+            StatusCode::FORBIDDEN,
+            json!({"success": false, "message": "Apenas o administrador pode autorizar a conta do Google Drive."}),
+        );
+    }
+    match get_google_access_token(&cfg, true, true).await {
+        Ok(_) => json_resp(
+            StatusCode::OK,
+            json!({
+                "success": true,
+                "message": "Google Drive e Google Calendar autorizados com sucesso!",
+                "drive": resumo_config_drive(&cfg),
+            }),
+        ),
+        Err(err) => json_resp(
+            StatusCode::OK,
+            json!({
+                "success": false,
+                "message": err,
+                "drive": resumo_config_drive(&cfg),
+            }),
+        ),
+    }
+}
+
+pub async fn rota_desconectar_drive(
+    State(cfg): State<SharedState>,
+    headers: HeaderMap,
+    body_bytes: Bytes,
+) -> Response {
+    let Some(user) = obter_usuario_request(&cfg, &headers) else {
+        return nao_autenticado_response();
+    };
+    if !user.is_admin {
+        return json_resp(
+            StatusCode::FORBIDDEN,
+            json!({"success": false, "message": "Apenas o administrador pode desconectar o Google Drive."}),
+        );
+    }
+    let body: Value = serde_json::from_slice(&body_bytes).unwrap_or_else(|_| json!({}));
+    let token_path = cfg.token_path();
+    if token_path.exists() {
+        if let Err(e) = fs::remove_file(&token_path) {
+            return json_resp(
+                StatusCode::OK,
+                json!({
+                    "success": false,
+                    "message": format!("Erro ao remover token.json: {}", e),
+                    "drive": resumo_config_drive(&cfg),
+                }),
+            );
+        }
+    }
+    if body
+        .get("removerCredenciais")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false)
+    {
+        let cred_path = cfg.credentials_path();
+        if cred_path.exists() {
+            if let Err(e) = fs::remove_file(&cred_path) {
+                return json_resp(
+                    StatusCode::OK,
+                    json!({
+                        "success": false,
+                        "message": format!("Token removido, mas erro ao remover credentials.json: {}", e),
+                        "drive": resumo_config_drive(&cfg),
+                    }),
+                );
+            }
+        }
+    }
+
+    json_resp(
+        StatusCode::OK,
+        json!({
+            "success": true,
+            "message": "Sessão do Google Drive desconectada com sucesso.",
+            "drive": resumo_config_drive(&cfg),
+        }),
+    )
 }
 
 fn servir_estatico_publico_impl(cfg: &AppConfig, filename: &str) -> Response {
@@ -1690,17 +2312,21 @@ async fn api_chamar_assistente_ia(
     texto_conteudo: &str,
     categoria_atual: &str,
 ) -> Value {
-    let api_key = get_config(cfg, user.id, "GEMINI_API_KEY")
-        .filter(|s| !s.trim().is_empty())
-        .or_else(|| cfg.gemini_api_key_env());
+    let (api_key, _) = obter_chave_e_fonte_gemini(cfg, user.id);
 
-    let Some(api_key) = api_key else {
+    if api_key.is_empty() {
         return json!({
             "success": false,
             "needKey": true,
-            "message": "Configure a sua chave da API do Google Gemini no arquivo .env (GEMINI_API_KEY=...) ou clique no ícone de engrenagem.",
+            "message": "Configure a sua chave da API do Google AI Studio na aba APIs & Integrações ou no arquivo .env.",
         });
-    };
+    }
+
+    let modelo_raw = get_config(cfg, user.id, "GEMINI_MODEL")
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| cfg.gemini_model_env())
+        .unwrap_or_else(|| DEFAULT_GEMINI_MODEL.to_string());
+    let modelo = sanitizar_modelo_gemini(&modelo_raw);
 
     let prompt = match acao {
         "resumir" => format!(
@@ -1719,8 +2345,8 @@ async fn api_chamar_assistente_ia(
     };
 
     let url = format!(
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={}",
-        api_key
+        "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent?key={}",
+        modelo, api_key
     );
     let payload = json!({"contents": [{"parts": [{"text": prompt}]}]});
 

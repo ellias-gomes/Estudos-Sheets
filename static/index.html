@@ -1007,6 +1007,9 @@
         <span class="flex items-center space-x-3"><i class="fa-solid fa-share-nodes w-4 text-center text-xs"></i> <span>Compartilhamentos</span></span>
         <span id="badgeCompartilhadosMenu" class="hidden font-mono-num text-[10px] px-1.5 py-0.5 rounded-full font-bold" style="background: var(--accent); color: #FFFEFB;">0</span>
       </a>
+
+      <div class="nav-group-label">Sistema</div>
+      <a href="javascript:void(0)" id="menu-apis" onclick="mudarAba('apis')" class="flex items-center space-x-3 px-2.5 py-2 rounded-lg font-medium text-[13px] transition-colors nav-item-inactive"><i class="fa-solid fa-plug-circle-bolt w-4 text-center text-xs"></i> <span>APIs &amp; Integrações</span></a>
     </nav>
 
     <!-- WIDGET POMODORO INTEGRADO -->
@@ -1986,6 +1989,221 @@
         </div>
       </div>
 
+      <!-- ================= VIEW: APIs & INTEGRAÇÕES (AI STUDIO + GOOGLE DRIVE) ================= -->
+      <div id="view-apis" class="view-hidden space-y-6">
+        <!-- Cabeçalho Editorial -->
+        <div class="atelier-card p-5 md:p-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+          <div class="space-y-1">
+            <div class="flex items-center space-x-2 text-[11px] font-mono-num uppercase tracking-widest" style="color: var(--accent);">
+              <i class="fa-solid fa-plug-circle-bolt"></i>
+              <span>Central de Integrações</span>
+            </div>
+            <h2 class="font-editorial text-2xl font-semibold tracking-tight" style="color: var(--text-primary);">APIs do Google AI Studio &amp; Google Drive</h2>
+            <p class="text-xs sm:text-sm max-w-2xl" style="color: var(--text-secondary);">
+              Configure a chave da API do Google AI Studio, selecione o modelo de LLM utilizado pelo assistente de estudos e gerencie as credenciais OAuth do Google Drive e Google Calendar.
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 flex-shrink-0">
+            <span id="resumoStatusGeminiTopo" class="inline-flex items-center space-x-1.5 text-xs font-semibold px-3 py-1.5 rounded-full" style="background: var(--bg-subtle); color: var(--text-secondary); border: 1px solid var(--border-subtle);">
+              <i class="fa-solid fa-wand-magic-sparkles text-[11px]"></i>
+              <span>AI Studio: verificando...</span>
+            </span>
+            <span id="resumoStatusDriveTopo" class="inline-flex items-center space-x-1.5 text-xs font-semibold px-3 py-1.5 rounded-full" style="background: var(--bg-subtle); color: var(--text-secondary); border: 1px solid var(--border-subtle);">
+              <i class="fa-brands fa-google-drive text-[11px]"></i>
+              <span>Drive: verificando...</span>
+            </span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
+          <!-- CARD 1: GOOGLE AI STUDIO (GEMINI LLM) -->
+          <section class="atelier-card p-5 md:p-6 space-y-5">
+            <div class="flex items-start justify-between gap-3 border-b pb-4" style="border-color: var(--border-subtle);">
+              <div class="flex items-center space-x-3 min-w-0">
+                <div class="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0" style="background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-border);">
+                  <i class="fa-solid fa-wand-magic-sparkles text-base"></i>
+                </div>
+                <div class="min-w-0">
+                  <h3 class="font-editorial text-lg font-semibold leading-tight" style="color: var(--text-primary);">Google AI Studio (Gemini)</h3>
+                  <p class="text-xs mt-0.5" style="color: var(--text-muted);">Usado para resumos, extração de tópicos e geração de flashcards</p>
+                </div>
+              </div>
+              <span id="badgeApiGeminiStatus" class="text-[11px] font-semibold px-2.5 py-1 rounded-full flex-shrink-0" style="background: var(--bg-subtle); color: var(--text-secondary);">Verificando...</span>
+            </div>
+
+            <form id="formConfigGemini" onsubmit="salvarConfigGemini(event)" class="space-y-4">
+              <!-- API Key -->
+              <div class="space-y-1.5">
+                <div class="flex items-center justify-between gap-2">
+                  <label for="apiGeminiKeyInput" class="text-xs font-semibold" style="color: var(--text-primary);">Chave da API (API Key)</label>
+                  <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="text-[11px] font-semibold hover:underline flex items-center space-x-1" style="color: var(--accent);">
+                    <span>Obter chave no AI Studio</span>
+                    <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>
+                  </a>
+                </div>
+                <div class="flex items-center space-x-2">
+                  <div class="relative flex-1">
+                    <input type="password" id="apiGeminiKeyInput" autocomplete="off" placeholder="Cole sua chave AIza... (deixe em branco para manter a atual)" class="w-full border rounded-xl px-3.5 py-2.5 pr-10 text-sm font-mono-num">
+                    <button type="button" onclick="alternarVisibilidadeChaveGemini()" class="absolute right-2.5 top-1/2 -translate-y-1/2 atelier-btn-ghost p-1 rounded-md text-xs" title="Mostrar ou ocultar chave">
+                      <i id="iconeOlhoGemini" class="fa-regular fa-eye"></i>
+                    </button>
+                  </div>
+                  <button type="button" id="btnRemoverChaveGemini" onclick="removerChaveGemini()" class="hidden atelier-btn-secondary px-3 py-2.5 rounded-xl text-xs font-semibold flex-shrink-0" title="Remover chave salva no banco local" style="color: var(--crimson);">
+                    <i class="fa-solid fa-trash-can"></i>
+                  </button>
+                </div>
+                <div id="infoChaveGeminiAtual" class="text-[11px] flex items-center justify-between gap-2" style="color: var(--text-muted);">
+                  <span>Nenhuma chave configurada ainda.</span>
+                </div>
+              </div>
+
+              <!-- Seletor de Modelo LLM -->
+              <div class="space-y-1.5">
+                <div class="flex items-center justify-between gap-2">
+                  <label for="apiGeminiModelSelect" class="text-xs font-semibold" style="color: var(--text-primary);">Modelo de LLM Utilizado</label>
+                  <button type="button" id="btnListarModelosGemini" onclick="carregarModelosGeminiAPI()" class="text-[11px] font-semibold inline-flex items-center space-x-1 px-2 py-0.5 rounded-md atelier-btn-ghost" style="color: var(--accent);">
+                    <i class="fa-solid fa-arrows-rotate text-[10px]"></i>
+                    <span>Atualizar modelos da API</span>
+                  </button>
+                </div>
+                <select id="apiGeminiModelSelect" onchange="aoMudarModeloGeminiSelect()" class="w-full border rounded-xl px-3.5 py-2.5 text-sm"></select>
+
+                <div id="boxModeloGeminiCustom" class="hidden pt-1.5">
+                  <label for="apiGeminiModelCustomInput" class="block text-[11px] font-semibold mb-1" style="color: var(--text-secondary);">ID do modelo personalizado (ex: gemini-2.5-flash-preview-05-20)</label>
+                  <input type="text" id="apiGeminiModelCustomInput" placeholder="gemini-2.5-flash" class="w-full border rounded-xl px-3.5 py-2 text-xs font-mono-num">
+                </div>
+                <p id="descricaoModeloGemini" class="text-[11px]" style="color: var(--text-muted);">
+                  O modelo selecionado será utilizado em todas as ações do Assistente IA no editor de anotações.
+                </p>
+              </div>
+
+              <!-- Ações -->
+              <div class="flex flex-wrap items-center gap-2.5 pt-2">
+                <button type="submit" id="btnSalvarGemini" class="atelier-btn-primary px-4 py-2.5 rounded-xl text-xs font-semibold inline-flex items-center space-x-2">
+                  <i class="fa-solid fa-floppy-disk"></i>
+                  <span>Salvar Configurações IA</span>
+                </button>
+                <button type="button" id="btnTestarGemini" onclick="testarConexaoGemini()" class="atelier-btn-secondary px-4 py-2.5 rounded-xl text-xs font-semibold inline-flex items-center space-x-2">
+                  <i class="fa-solid fa-bolt"></i>
+                  <span>Testar Conexão</span>
+                </button>
+              </div>
+
+              <div id="feedbackTesteGemini" class="hidden text-xs rounded-xl p-3 border leading-relaxed"></div>
+            </form>
+          </section>
+
+          <!-- CARD 2: GOOGLE DRIVE & GOOGLE CALENDAR API -->
+          <section class="atelier-card p-5 md:p-6 space-y-5">
+            <div class="flex items-start justify-between gap-3 border-b pb-4" style="border-color: var(--border-subtle);">
+              <div class="flex items-center space-x-3 min-w-0">
+                <div class="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0" style="background: var(--slate-blue-soft); color: var(--slate-blue); border: 1px solid var(--slate-blue-border);">
+                  <i class="fa-brands fa-google-drive text-base"></i>
+                </div>
+                <div class="min-w-0">
+                  <h3 class="font-editorial text-lg font-semibold leading-tight" style="color: var(--text-primary);">Google Drive &amp; Agenda API</h3>
+                  <p class="text-xs mt-0.5" style="color: var(--text-muted);">Backup automático na nuvem e sincronização com o Google Calendar</p>
+                </div>
+              </div>
+              <span id="badgeApiDriveStatus" class="text-[11px] font-semibold px-2.5 py-1 rounded-full flex-shrink-0" style="background: var(--bg-subtle); color: var(--text-secondary);">Verificando...</span>
+            </div>
+
+            <div id="avisoApiDriveNaoAdmin" class="hidden text-xs rounded-xl p-3.5 border leading-relaxed" style="background: var(--ochre-soft); border-color: var(--ochre-border); color: var(--text-primary);">
+              <i class="fa-solid fa-lock mr-1.5" style="color: var(--ochre);"></i>
+              As credenciais e a sincronização do servidor com o Google Drive são gerenciadas apenas pela conta administradora.
+            </div>
+
+            <!-- Estado atual das credenciais e token -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="atelier-card-subtle p-3.5 space-y-1">
+                <div class="flex items-center justify-between text-xs font-semibold" style="color: var(--text-primary);">
+                  <span class="flex items-center space-x-1.5"><i class="fa-solid fa-file-code text-[11px]" style="color: var(--slate-blue);"></i> <span>credentials.json</span></span>
+                  <span id="statusCredFileBadge" class="text-[10px] font-mono-num uppercase px-2 py-0.5 rounded-full" style="background: var(--bg-surface); color: var(--text-muted);">—</span>
+                </div>
+                <p id="statusCredFileDetalhe" class="text-[11px] truncate" style="color: var(--text-muted);">Verificando arquivo OAuth...</p>
+              </div>
+              <div class="atelier-card-subtle p-3.5 space-y-1">
+                <div class="flex items-center justify-between text-xs font-semibold" style="color: var(--text-primary);">
+                  <span class="flex items-center space-x-1.5"><i class="fa-solid fa-key text-[11px]" style="color: var(--moss);"></i> <span>token.json</span></span>
+                  <span id="statusTokenFileBadge" class="text-[10px] font-mono-num uppercase px-2 py-0.5 rounded-full" style="background: var(--bg-surface); color: var(--text-muted);">—</span>
+                </div>
+                <p id="statusTokenFileDetalhe" class="text-[11px] truncate" style="color: var(--text-muted);">Verificando autorização...</p>
+              </div>
+            </div>
+
+            <form id="formConfigDrive" onsubmit="salvarConfigDrive(event)" class="space-y-4">
+              <!-- Toggle Sincronização + Nome da Pasta -->
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label class="atelier-card-subtle p-3 flex items-center justify-between gap-3 cursor-pointer select-none">
+                  <div>
+                    <div class="text-xs font-semibold" style="color: var(--text-primary);">Sincronização Ativa</div>
+                    <div class="text-[11px]" style="color: var(--text-muted);">Backup ao iniciar/encerrar</div>
+                  </div>
+                  <input type="checkbox" id="apiDriveSyncEnabled" class="w-4 h-4 rounded accent-amber-700">
+                </label>
+                <div class="space-y-1">
+                  <label for="apiDriveFolderName" class="text-xs font-semibold block" style="color: var(--text-primary);">Pasta no Google Drive</label>
+                  <input type="text" id="apiDriveFolderName" placeholder="Study Hub - Backup" class="w-full border rounded-xl px-3 py-2 text-xs">
+                </div>
+              </div>
+
+              <!-- Upload ou colagem do credentials.json -->
+              <div class="space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <label for="apiDriveCredentialsText" class="text-xs font-semibold" style="color: var(--text-primary);">Credenciais OAuth 2.0 (<code class="font-mono-num text-[11px]">credentials.json</code>)</label>
+                  <label class="text-[11px] font-semibold cursor-pointer inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-lg atelier-btn-secondary">
+                    <i class="fa-solid fa-upload text-[10px]"></i>
+                    <span>Importar arquivo .json</span>
+                    <input type="file" id="apiDriveCredentialsFile" accept=".json,application/json" onchange="carregarArquivoCredentialsDrive(this)" class="hidden">
+                  </label>
+                </div>
+                <textarea id="apiDriveCredentialsText" rows="4" placeholder='Opcional: cole aqui o conteúdo do arquivo credentials.json baixado do Google Cloud Console ({"installed": {...}} ou {"web": {...}})' class="w-full border rounded-xl px-3.5 py-2.5 text-xs font-mono-num leading-relaxed"></textarea>
+              </div>
+
+              <!-- Ações Drive -->
+              <div id="acoesConfigDriveAdmin" class="flex flex-wrap items-center gap-2 pt-1">
+                <button type="submit" id="btnSalvarDrive" class="atelier-btn-primary px-4 py-2.5 rounded-xl text-xs font-semibold inline-flex items-center space-x-2">
+                  <i class="fa-solid fa-floppy-disk"></i>
+                  <span>Salvar Configurações Drive</span>
+                </button>
+                <button type="button" id="btnAutorizarDrive" onclick="autorizarGoogleDrive()" class="atelier-btn-secondary px-3.5 py-2.5 rounded-xl text-xs font-semibold inline-flex items-center space-x-1.5" style="color: var(--slate-blue);">
+                  <i class="fa-brands fa-google"></i>
+                  <span>Autorizar / Reconectar</span>
+                </button>
+                <button type="button" id="btnBackupDrivePagina" onclick="executarBackupDriveNaPagina()" class="atelier-btn-secondary px-3.5 py-2.5 rounded-xl text-xs font-semibold inline-flex items-center space-x-1.5">
+                  <i class="fa-solid fa-cloud-arrow-up"></i>
+                  <span>Backup Agora</span>
+                </button>
+                <button type="button" id="btnRestaurarDrivePagina" onclick="executarRestauracaoDriveNaPagina()" class="atelier-btn-secondary px-3.5 py-2.5 rounded-xl text-xs font-semibold inline-flex items-center space-x-1.5">
+                  <i class="fa-solid fa-cloud-arrow-down"></i>
+                  <span>Restaurar</span>
+                </button>
+                <button type="button" id="btnDesconectarDrive" onclick="desconectarGoogleDrive()" class="atelier-btn-ghost px-3 py-2.5 rounded-xl text-xs font-semibold inline-flex items-center space-x-1.5" style="color: var(--crimson);">
+                  <i class="fa-solid fa-link-slash"></i>
+                  <span>Desconectar</span>
+                </button>
+              </div>
+
+              <div id="feedbackAcaoDrive" class="hidden text-xs rounded-xl p-3 border leading-relaxed"></div>
+            </form>
+
+            <!-- Guia rápido dobrável -->
+            <details class="atelier-card-subtle p-3.5 text-xs">
+              <summary class="font-semibold cursor-pointer select-none flex items-center space-x-2" style="color: var(--text-primary);">
+                <i class="fa-solid fa-circle-question text-xs" style="color: var(--slate-blue);"></i>
+                <span>Como gerar o arquivo credentials.json no Google Cloud?</span>
+              </summary>
+              <ol class="list-decimal list-inside space-y-1.5 mt-2.5 pl-1 leading-relaxed" style="color: var(--text-secondary);">
+                <li>Acesse o <a href="https://console.cloud.google.com/" target="_blank" rel="noopener noreferrer" class="underline font-semibold" style="color: var(--accent);">Google Cloud Console</a> e crie ou selecione um projeto.</li>
+                <li>Em <b>APIs e Serviços &gt; Biblioteca</b>, ative <b>Google Drive API</b> e <b>Google Calendar API</b>.</li>
+                <li>Em <b>Credenciais &gt; Criar Credenciais &gt; ID do cliente OAuth</b>, escolha <b>App para computador (Desktop)</b> e baixe o JSON.</li>
+                <li>Importe ou cole o JSON acima, salve e clique em <b>Autorizar / Reconectar</b> para concluir o login Google.</li>
+              </ol>
+            </details>
+          </section>
+        </div>
+      </div>
+
     </div>
   </main>
 
@@ -2812,6 +3030,10 @@
           <i class="fa-solid fa-share-nodes text-base" style="color: var(--accent);"></i>
           <span>Compartilhar</span>
         </button>
+        <button type="button" onclick="fecharModal('modalAcaoRapidaMobile'); mudarAba('apis')" class="atelier-btn-secondary p-3.5 rounded-xl flex items-center space-x-2.5 text-left font-semibold text-sm active:scale-95 transition-transform">
+          <i class="fa-solid fa-plug-circle-bolt text-base" style="color: var(--slate-blue);"></i>
+          <span>APIs &amp; IA</span>
+        </button>
         <button type="button" onclick="fecharModal('modalAcaoRapidaMobile'); abrirModalConta()" class="atelier-btn-secondary p-3.5 rounded-xl flex items-center space-x-2.5 text-left font-semibold text-sm active:scale-95 transition-transform">
           <i class="fa-solid fa-user-gear text-base" style="color: var(--text-secondary);"></i>
           <span>Minha Conta</span>
@@ -3249,7 +3471,7 @@
       }
     }
 
-    const abas = ['dashboard', 'anotacoes', 'tarefas', 'eisenhower', 'calendario', 'flashcards', 'cursos', 'leituras', 'grafo', 'habitos', 'compartilhamentos'];
+    const abas = ['dashboard', 'anotacoes', 'tarefas', 'eisenhower', 'calendario', 'flashcards', 'cursos', 'leituras', 'grafo', 'habitos', 'compartilhamentos', 'apis'];
     const titulos = {
       'dashboard': 'Visão Geral dos Estudos',
       'anotacoes': 'Base de Conhecimento Central',
@@ -3261,7 +3483,8 @@
       'leituras': 'Acervo de Leituras & Reviews',
       'grafo': 'Grafo de Conhecimento & Conexões',
       'habitos': 'Rastreador de Hábitos & Metas',
-      'compartilhamentos': 'Compartilhamentos & Colaboração'
+      'compartilhamentos': 'Compartilhamentos & Colaboração',
+      'apis': 'APIs & Integrações (AI Studio e Google Drive)'
     };
 
     let usuarioAtual = null;
@@ -3864,11 +4087,506 @@
       };
     }
 
-    // ================= ASSISTENTE IA (GEMINI) =================
+    // ================= ASSISTENTE IA (GEMINI) & PÁGINA DE APIs =================
+    let modelosGeminiDisponiveis = [];
+    let configApisAtual = null;
+
     function configurarChaveAPI() {
-      const chave = prompt("Insira a sua API Key gratuita do Google AI Studio (Gemini):");
-      if (chave && chave.trim()) {
-        google.script.run.withSuccessHandler(res => mostrarToast(res.message)).salvarChaveGemini(chave);
+      const modalNota = document.getElementById('modalAnotacao');
+      if (modalNota && !modalNota.classList.contains('hidden')) {
+        fecharModal('modalAnotacao');
+      }
+      mudarAba('apis');
+    }
+
+    function _renderFeedbackBox(elId, tipo, texto) {
+      const el = document.getElementById(elId);
+      if (!el) return;
+      if (!texto) {
+        el.classList.add('hidden');
+        el.innerHTML = '';
+        return;
+      }
+      const estilos = {
+        sucesso: 'background: var(--moss-soft); border-color: var(--moss-border); color: var(--text-primary);',
+        erro: 'background: var(--crimson-soft); border-color: var(--crimson-border); color: var(--text-primary);',
+        info: 'background: var(--slate-blue-soft); border-color: var(--slate-blue-border); color: var(--text-primary);'
+      };
+      const icones = {
+        sucesso: '<i class="fa-solid fa-circle-check mr-1.5" style="color: var(--moss);"></i>',
+        erro: '<i class="fa-solid fa-circle-exclamation mr-1.5" style="color: var(--crimson);"></i>',
+        info: '<i class="fa-solid fa-circle-info mr-1.5" style="color: var(--slate-blue);"></i>'
+      };
+      el.setAttribute('style', estilos[tipo] || estilos.info);
+      el.innerHTML = (icones[tipo] || icones.info) + escapeHtml(texto);
+      el.classList.remove('hidden');
+    }
+
+    function alternarVisibilidadeChaveGemini() {
+      const input = document.getElementById('apiGeminiKeyInput');
+      const icone = document.getElementById('iconeOlhoGemini');
+      if (!input || !icone) return;
+      const mostrar = input.type === 'password';
+      input.type = mostrar ? 'text' : 'password';
+      icone.className = mostrar ? 'fa-regular fa-eye-slash' : 'fa-regular fa-eye';
+    }
+
+    function popularSelectModelosGemini(lista, modeloSelecionado) {
+      const sel = document.getElementById('apiGeminiModelSelect');
+      if (!sel) return;
+      modelosGeminiDisponiveis = Array.isArray(lista) && lista.length ? lista : [
+        { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash', description: 'Rápido e equilibrado (recomendado)' },
+        { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro', description: 'Raciocínio avançado e sínteses profundas' },
+        { id: 'gemini-2.5-flash-lite', name: 'Gemini 2.5 Flash-Lite', description: 'Ultra leve e econômico' },
+        { id: 'gemini-2.0-flash', name: 'Gemini 2.0 Flash', description: 'Geração anterior rápida e estável' }
+      ];
+
+      const alvo = (modeloSelecionado || 'gemini-2.5-flash').trim();
+      const existeNaLista = modelosGeminiDisponiveis.some(m => m.id === alvo);
+
+      sel.innerHTML = modelosGeminiDisponiveis.map(m => {
+        const label = m.name && m.name !== m.id ? `${m.name} (${m.id})` : m.id;
+        return `<option value="${escapeHtml(m.id)}">${escapeHtml(label)}</option>`;
+      }).join('') + `<option value="__custom__">Outro modelo (digitar ID manualmente)...</option>`;
+
+      const boxCustom = document.getElementById('boxModeloGeminiCustom');
+      const inputCustom = document.getElementById('apiGeminiModelCustomInput');
+      if (existeNaLista) {
+        sel.value = alvo;
+        if (boxCustom) boxCustom.classList.add('hidden');
+      } else {
+        sel.value = '__custom__';
+        if (boxCustom) boxCustom.classList.remove('hidden');
+        if (inputCustom) inputCustom.value = alvo;
+      }
+      atualizarDescricaoModeloGemini();
+    }
+
+    function aoMudarModeloGeminiSelect() {
+      const sel = document.getElementById('apiGeminiModelSelect');
+      const boxCustom = document.getElementById('boxModeloGeminiCustom');
+      if (!sel || !boxCustom) return;
+      if (sel.value === '__custom__') {
+        boxCustom.classList.remove('hidden');
+        const inp = document.getElementById('apiGeminiModelCustomInput');
+        if (inp) inp.focus();
+      } else {
+        boxCustom.classList.add('hidden');
+      }
+      atualizarDescricaoModeloGemini();
+    }
+
+    function obterModeloGeminiSelecionadoUI() {
+      const sel = document.getElementById('apiGeminiModelSelect');
+      if (!sel) return 'gemini-2.5-flash';
+      if (sel.value === '__custom__') {
+        const custom = (document.getElementById('apiGeminiModelCustomInput')?.value || '').trim();
+        return custom || 'gemini-2.5-flash';
+      }
+      return sel.value || 'gemini-2.5-flash';
+    }
+
+    function atualizarDescricaoModeloGemini() {
+      const el = document.getElementById('descricaoModeloGemini');
+      const sel = document.getElementById('apiGeminiModelSelect');
+      if (!el || !sel) return;
+      const item = modelosGeminiDisponiveis.find(m => m.id === sel.value);
+      if (item && item.description) {
+        el.innerText = item.description;
+      } else if (sel.value === '__custom__') {
+        el.innerText = 'Informe exatamente o identificador do modelo publicado no Google AI Studio.';
+      } else {
+        el.innerText = 'O modelo selecionado será utilizado em todas as ações do Assistente IA no editor de anotações.';
+      }
+    }
+
+    function renderizarConfigApis(data) {
+      if (!data) return;
+      configApisAtual = data;
+      const g = data.gemini || {};
+      const d = data.drive || {};
+      const isAdmin = !!data.isAdmin;
+
+      // --- GEMINI ---
+      const badgeG = document.getElementById('badgeApiGeminiStatus');
+      const topoG = document.getElementById('resumoStatusGeminiTopo');
+      const infoChave = document.getElementById('infoChaveGeminiAtual');
+      const btnRem = document.getElementById('btnRemoverChaveGemini');
+
+      if (g.hasKey) {
+        const origemLabel = g.keySource === 'db' ? 'Banco local' : '.env';
+        if (badgeG) {
+          badgeG.innerText = `Ativo (${origemLabel})`;
+          badgeG.setAttribute('style', 'background: var(--moss-soft); color: var(--moss); border: 1px solid var(--moss-border);');
+        }
+        if (topoG) {
+          topoG.innerHTML = `<i class="fa-solid fa-wand-magic-sparkles text-[11px]" style="color: var(--moss);"></i> <span>AI Studio: ${escapeHtml(g.model || 'gemini-2.5-flash')}</span>`;
+        }
+        if (infoChave) {
+          infoChave.innerHTML = `<span>Chave ativa (<b class="font-mono-num">${escapeHtml(g.maskedKey || '••••')}</b>) via <b>${escapeHtml(origemLabel)}</b>.</span>`;
+        }
+        if (btnRem) btnRem.classList.toggle('hidden', g.keySource !== 'db');
+      } else {
+        if (badgeG) {
+          badgeG.innerText = 'Não configurado';
+          badgeG.setAttribute('style', 'background: var(--ochre-soft); color: var(--ochre); border: 1px solid var(--ochre-border);');
+        }
+        if (topoG) {
+          topoG.innerHTML = `<i class="fa-solid fa-wand-magic-sparkles text-[11px]" style="color: var(--ochre);"></i> <span>AI Studio: sem chave</span>`;
+        }
+        if (infoChave) {
+          infoChave.innerHTML = '<span>Nenhuma API Key configurada. Crie uma chave gratuita no Google AI Studio.</span>';
+        }
+        if (btnRem) btnRem.classList.add('hidden');
+      }
+
+      popularSelectModelosGemini(
+        modelosGeminiDisponiveis.length ? modelosGeminiDisponiveis : (g.modelosSugeridos || []),
+        g.model || g.defaultModel || 'gemini-2.5-flash'
+      );
+
+      // --- GOOGLE DRIVE ---
+      const badgeD = document.getElementById('badgeApiDriveStatus');
+      const topoD = document.getElementById('resumoStatusDriveTopo');
+      const statusMap = {
+        conectado: { texto: 'Conectado', estilo: 'background: var(--moss-soft); color: var(--moss); border: 1px solid var(--moss-border);', cor: 'var(--moss)' },
+        pendente_autorizacao: { texto: 'Aguardando Autorização', estilo: 'background: var(--ochre-soft); color: var(--ochre); border: 1px solid var(--ochre-border);', cor: 'var(--ochre)' },
+        desativado: { texto: 'Desativado', estilo: 'background: var(--bg-subtle); color: var(--text-muted); border: 1px solid var(--border-subtle);', cor: 'var(--text-muted)' },
+        nao_configurado: { texto: 'Não configurado', estilo: 'background: var(--crimson-soft); color: var(--crimson); border: 1px solid var(--crimson-border);', cor: 'var(--crimson)' }
+      };
+      const stInfo = statusMap[d.status] || statusMap.nao_configurado;
+      if (badgeD) {
+        badgeD.innerText = stInfo.texto;
+        badgeD.setAttribute('style', stInfo.estilo);
+      }
+      if (topoD) {
+        topoD.innerHTML = `<i class="fa-brands fa-google-drive text-[11px]" style="color: ${stInfo.cor};"></i> <span>Drive: ${escapeHtml(stInfo.texto)}</span>`;
+      }
+
+      const credBadge = document.getElementById('statusCredFileBadge');
+      const credDet = document.getElementById('statusCredFileDetalhe');
+      if (credBadge && credDet) {
+        if (d.hasCredentials && d.credentialsInfo) {
+          credBadge.innerText = 'OK';
+          credBadge.setAttribute('style', 'background: var(--moss-soft); color: var(--moss);');
+          const proj = d.credentialsInfo.projectId ? `Projeto: ${d.credentialsInfo.projectId}` : `Tipo: ${d.credentialsInfo.clientType}`;
+          credDet.innerText = `${proj}${d.credentialsInfo.clientIdMasked ? ' · ' + d.credentialsInfo.clientIdMasked : ''}`;
+        } else {
+          credBadge.innerText = 'Ausente';
+          credBadge.setAttribute('style', 'background: var(--crimson-soft); color: var(--crimson);');
+          credDet.innerText = 'Importe ou cole o credentials.json abaixo.';
+        }
+      }
+
+      const tokBadge = document.getElementById('statusTokenFileBadge');
+      const tokDet = document.getElementById('statusTokenFileDetalhe');
+      if (tokBadge && tokDet) {
+        if (d.hasToken && d.tokenInfo) {
+          tokBadge.innerText = 'Ativo';
+          tokBadge.setAttribute('style', 'background: var(--moss-soft); color: var(--moss);');
+          const qtdEscopos = (d.tokenInfo.scopes || []).length;
+          tokDet.innerText = `${qtdEscopos} escopos ativos${d.tokenInfo.hasRefreshToken ? ' · renovação automática' : ''}`;
+        } else {
+          tokBadge.innerText = 'Pendente';
+          tokBadge.setAttribute('style', 'background: var(--ochre-soft); color: var(--ochre);');
+          tokDet.innerText = d.hasCredentials ? 'Clique em Autorizar / Reconectar.' : 'Configure o credentials.json primeiro.';
+        }
+      }
+
+      const syncEl = document.getElementById('apiDriveSyncEnabled');
+      const folderEl = document.getElementById('apiDriveFolderName');
+      if (syncEl) syncEl.checked = d.syncEnabled !== false;
+      if (folderEl) folderEl.value = d.folderName || 'Study Hub - Backup';
+
+      const avisoNaoAdmin = document.getElementById('avisoApiDriveNaoAdmin');
+      const acoesDrive = document.getElementById('acoesConfigDriveAdmin');
+      const textCred = document.getElementById('apiDriveCredentialsText');
+      if (avisoNaoAdmin) avisoNaoAdmin.classList.toggle('hidden', isAdmin);
+      if (acoesDrive) acoesDrive.classList.toggle('hidden', !isAdmin);
+      [syncEl, folderEl, textCred].forEach(el => { if (el) el.disabled = !isAdmin; });
+    }
+
+    async function carregarConfigApis() {
+      try {
+        const resp = await fetch('/api/apis/config');
+        if (resp.status === 401) return;
+        const data = await resp.json();
+        renderizarConfigApis(data);
+      } catch (e) {
+        mostrarToast('Erro ao carregar configurações de APIs.', 'erro');
+      }
+    }
+
+    async function salvarConfigGemini(event) {
+      if (event) event.preventDefault();
+      const btn = document.getElementById('btnSalvarGemini');
+      const apiKey = (document.getElementById('apiGeminiKeyInput')?.value || '').trim();
+      const model = obterModeloGeminiSelecionadoUI();
+
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Salvando...</span>';
+      }
+      try {
+        const resp = await fetch('/api/apis/gemini', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ apiKey, model })
+        });
+        const data = await resp.json();
+        if (data.success) {
+          const inp = document.getElementById('apiGeminiKeyInput');
+          if (inp) inp.value = '';
+          mostrarToast(data.message || 'Configurações de IA salvas!', 'sucesso');
+          _renderFeedbackBox('feedbackTesteGemini', 'sucesso', `Modelo ativo definido para ${data.gemini?.model || model}.`);
+          if (configApisAtual && data.gemini) {
+            renderizarConfigApis({ ...configApisAtual, gemini: data.gemini });
+          } else {
+            carregarConfigApis();
+          }
+        } else {
+          mostrarToast(data.message || 'Erro ao salvar configurações.', 'erro');
+        }
+      } catch (e) {
+        mostrarToast('Falha de rede ao salvar configurações de IA.', 'erro');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> <span>Salvar Configurações IA</span>';
+        }
+      }
+    }
+
+    async function removerChaveGemini() {
+      if (!confirm('Remover a API Key do AI Studio salva no seu banco local? (Se houver uma chave no arquivo .env, ela continuará como fallback.)')) return;
+      try {
+        const resp = await fetch('/api/apis/gemini', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ clearKey: true })
+        });
+        const data = await resp.json();
+        mostrarToast('Chave salva removida.', 'info');
+        if (configApisAtual && data.gemini) {
+          renderizarConfigApis({ ...configApisAtual, gemini: data.gemini });
+        } else {
+          carregarConfigApis();
+        }
+      } catch (e) {
+        mostrarToast('Erro ao remover chave.', 'erro');
+      }
+    }
+
+    async function carregarModelosGeminiAPI() {
+      const btn = document.getElementById('btnListarModelosGemini');
+      const apiKey = (document.getElementById('apiGeminiKeyInput')?.value || '').trim();
+      const modeloAtual = obterModeloGeminiSelecionadoUI();
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin text-[10px]"></i> <span>Consultando...</span>';
+      }
+      try {
+        const resp = await fetch('/api/apis/gemini/modelos', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ apiKey })
+        });
+        const data = await resp.json();
+        if (data.modelos && data.modelos.length) {
+          popularSelectModelosGemini(data.modelos, modeloAtual);
+        }
+        mostrarToast(data.message || 'Modelos atualizados.', data.success ? 'sucesso' : 'aviso');
+      } catch (e) {
+        mostrarToast('Erro ao consultar lista de modelos do AI Studio.', 'erro');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = '<i class="fa-solid fa-arrows-rotate text-[10px]"></i> <span>Atualizar modelos da API</span>';
+        }
+      }
+    }
+
+    async function testarConexaoGemini() {
+      const btn = document.getElementById('btnTestarGemini');
+      const apiKey = (document.getElementById('apiGeminiKeyInput')?.value || '').trim();
+      const model = obterModeloGeminiSelecionadoUI();
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Testando...</span>';
+      }
+      _renderFeedbackBox('feedbackTesteGemini', 'info', `Testando resposta do modelo ${model}...`);
+      try {
+        const resp = await fetch('/api/apis/gemini/testar', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ apiKey, model })
+        });
+        const data = await resp.json();
+        _renderFeedbackBox('feedbackTesteGemini', data.success ? 'sucesso' : 'erro', data.message || 'Teste concluído.');
+        mostrarToast(data.message || 'Teste concluído.', data.success ? 'sucesso' : 'erro');
+      } catch (e) {
+        _renderFeedbackBox('feedbackTesteGemini', 'erro', 'Falha de comunicação ao testar a API Gemini.');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = '<i class="fa-solid fa-bolt"></i> <span>Testar Conexão</span>';
+        }
+      }
+    }
+
+    function carregarArquivoCredentialsDrive(input) {
+      const file = input?.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const ta = document.getElementById('apiDriveCredentialsText');
+        if (ta) ta.value = String(reader.result || '');
+        mostrarToast(`Arquivo "${file.name}" carregado. Clique em "Salvar Configurações Drive" para aplicar.`, 'info');
+      };
+      reader.readAsText(file, 'utf-8');
+      input.value = '';
+    }
+
+    async function salvarConfigDrive(event) {
+      if (event) event.preventDefault();
+      const btn = document.getElementById('btnSalvarDrive');
+      const syncEnabled = !!document.getElementById('apiDriveSyncEnabled')?.checked;
+      const folderName = (document.getElementById('apiDriveFolderName')?.value || '').trim();
+      const credentialsJson = (document.getElementById('apiDriveCredentialsText')?.value || '').trim();
+
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Salvando...</span>';
+      }
+      try {
+        const resp = await fetch('/api/apis/drive/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ syncEnabled, folderName, credentialsJson })
+        });
+        const data = await resp.json();
+        if (data.success) {
+          const ta = document.getElementById('apiDriveCredentialsText');
+          if (ta) ta.value = '';
+          mostrarToast(data.message || 'Configurações do Drive salvas!', 'sucesso');
+          _renderFeedbackBox('feedbackAcaoDrive', 'sucesso', data.message || 'Configurações salvas.');
+          if (configApisAtual && data.drive) {
+            renderizarConfigApis({ ...configApisAtual, drive: data.drive });
+          } else {
+            carregarConfigApis();
+          }
+          carregarStatusDrive();
+        } else {
+          mostrarToast(data.message || 'Erro ao salvar configurações do Drive.', 'erro');
+          _renderFeedbackBox('feedbackAcaoDrive', 'erro', data.message || 'Erro ao salvar.');
+        }
+      } catch (e) {
+        mostrarToast('Erro de comunicação ao salvar configurações do Drive.', 'erro');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> <span>Salvar Configurações Drive</span>';
+        }
+      }
+    }
+
+    async function autorizarGoogleDrive() {
+      const btn = document.getElementById('btnAutorizarDrive');
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Aguardando Google...</span>';
+      }
+      _renderFeedbackBox('feedbackAcaoDrive', 'info', 'Iniciando fluxo OAuth2 do Google. Conclua a autorização na aba do navegador aberta pelo servidor (timeout 120s).');
+      try {
+        const resp = await fetch('/api/apis/drive/autorizar', { method: 'POST' });
+        const data = await resp.json();
+        _renderFeedbackBox('feedbackAcaoDrive', data.success ? 'sucesso' : 'erro', data.message || '');
+        mostrarToast(data.message || 'Autorização concluída.', data.success ? 'sucesso' : 'erro');
+        if (configApisAtual && data.drive) {
+          renderizarConfigApis({ ...configApisAtual, drive: data.drive });
+        } else {
+          carregarConfigApis();
+        }
+        carregarStatusDrive();
+      } catch (e) {
+        _renderFeedbackBox('feedbackAcaoDrive', 'erro', 'Erro ao iniciar autorização OAuth2.');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = '<i class="fa-brands fa-google"></i> <span>Autorizar / Reconectar</span>';
+        }
+      }
+    }
+
+    async function desconectarGoogleDrive() {
+      if (!confirm('Desconectar a sessão atual do Google Drive (remover token.json)? O credentials.json será mantido para reconectar quando quiser.')) return;
+      try {
+        const resp = await fetch('/api/apis/drive/desconectar', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ removerCredenciais: false })
+        });
+        const data = await resp.json();
+        _renderFeedbackBox('feedbackAcaoDrive', data.success ? 'sucesso' : 'erro', data.message || '');
+        mostrarToast(data.message || 'Desconectado.', data.success ? 'sucesso' : 'erro');
+        if (configApisAtual && data.drive) {
+          renderizarConfigApis({ ...configApisAtual, drive: data.drive });
+        } else {
+          carregarConfigApis();
+        }
+        carregarStatusDrive();
+      } catch (e) {
+        mostrarToast('Erro ao desconectar Google Drive.', 'erro');
+      }
+    }
+
+    async function executarBackupDriveNaPagina() {
+      const btn = document.getElementById('btnBackupDrivePagina');
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Enviando...</span>';
+      }
+      _renderFeedbackBox('feedbackAcaoDrive', 'info', 'Compactando banco de dados e anexos para o Google Drive...');
+      try {
+        const resp = await fetch('/api/sincronizarDrive', { method: 'POST' });
+        const data = await resp.json();
+        _renderFeedbackBox('feedbackAcaoDrive', data.success ? 'sucesso' : 'erro', data.message || '');
+        mostrarToast(data.message || 'Backup concluído.', data.success ? 'sucesso' : 'erro');
+        carregarConfigApis();
+        carregarStatusDrive();
+      } catch (e) {
+        _renderFeedbackBox('feedbackAcaoDrive', 'erro', 'Falha de comunicação ao enviar backup.');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = '<i class="fa-solid fa-cloud-arrow-up"></i> <span>Backup Agora</span>';
+        }
+      }
+    }
+
+    async function executarRestauracaoDriveNaPagina() {
+      if (!confirm('Restaurar o backup mais recente do Google Drive? Os dados locais serão substituídos pela cópia da nuvem se ela for mais recente.')) return;
+      const btn = document.getElementById('btnRestaurarDrivePagina');
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Restaurando...</span>';
+      }
+      _renderFeedbackBox('feedbackAcaoDrive', 'info', 'Verificando e baixando backup do Google Drive...');
+      try {
+        const resp = await fetch('/api/restaurarDrive', { method: 'POST' });
+        const data = await resp.json();
+        _renderFeedbackBox('feedbackAcaoDrive', data.success ? 'sucesso' : 'erro', data.message || '');
+        mostrarToast(data.message || 'Restauração concluída.', data.success ? 'sucesso' : 'erro');
+        if (data.success && (data.message || '').includes('sucesso')) {
+          setTimeout(() => location.reload(), 1600);
+        }
+      } catch (e) {
+        _renderFeedbackBox('feedbackAcaoDrive', 'erro', 'Falha de comunicação ao restaurar backup.');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = '<i class="fa-solid fa-cloud-arrow-down"></i> <span>Restaurar</span>';
+        }
       }
     }
 
@@ -3955,6 +4673,7 @@
       if (abaSelecionada === 'grafo') carregarGrafo();
       if (abaSelecionada === 'habitos') carregarHabitos();
       if (abaSelecionada === 'compartilhamentos') carregarCompartilhamentos();
+      if (abaSelecionada === 'apis') carregarConfigApis();
       fecharMenuMobileSeAberto();
     }
 
@@ -8140,7 +8859,8 @@
         { grupo: 'Navegação', titulo: 'Leituras & Acervo', subtitulo: 'Livros, artigos, vídeos e citações', icone: 'fa-solid fa-bookmark', cor: 'var(--crimson)', run: () => mudarAba('leituras') },
         { grupo: 'Navegação', titulo: 'Grafo & Conexões', subtitulo: 'Mapa visual de backlinks', icone: 'fa-solid fa-diagram-project', cor: 'var(--accent)', run: () => mudarAba('grafo') },
         { grupo: 'Navegação', titulo: 'Hábitos & Metas', subtitulo: 'Grade semanal, streak e mapa de consistência', icone: 'fa-solid fa-fire-flame-curved', cor: 'var(--moss)', run: () => mudarAba('habitos') },
-        { grupo: 'Navegação', titulo: 'Compartilhamentos', subtitulo: 'Colaboração e permissões', icone: 'fa-solid fa-share-nodes', cor: 'var(--slate-blue)', run: () => mudarAba('compartilhamentos') }
+        { grupo: 'Navegação', titulo: 'Compartilhamentos', subtitulo: 'Colaboração e permissões', icone: 'fa-solid fa-share-nodes', cor: 'var(--slate-blue)', run: () => mudarAba('compartilhamentos') },
+        { grupo: 'Navegação', titulo: 'APIs & Integrações', subtitulo: 'Configurar Google AI Studio (modelo LLM) e Google Drive', icone: 'fa-solid fa-plug-circle-bolt', cor: 'var(--accent)', run: () => mudarAba('apis') }
       ];
 
       acoes.forEach(item => {

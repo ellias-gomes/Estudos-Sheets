@@ -32,7 +32,14 @@ from auth import (
     definir_cookie_sessao, limpar_cookie_sessao, tem_migracao_pendente,
 )
 from importer import importar_arquivo_xlsx, importar_arquivo_json, exportar_todos_dados
-from gdrive_sync import enviar_backup_para_drive, restaurar_backup_do_drive, status_drive
+from gdrive_sync import (
+    enviar_backup_para_drive,
+    restaurar_backup_do_drive,
+    status_drive,
+    is_sync_enabled,
+    get_folder_name,
+)
+from google_auth import get_google_credentials, get_credentials_path, get_token_path
 from media_fetcher import buscar_metadados_midia
 from gcalendar_sync import sincronizar_tarefas_google_calendar, obter_eventos_google_calendar
 
@@ -1073,6 +1080,143 @@ def api_uploadArquivoDrive(user, file_obj):
     return salvar_arquivo_base64(file_obj)
 
 
+DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+
+GEMINI_MODELOS_PADRAO = [
+    {"id": "gemini-2.5-flash", "name": "Gemini 2.5 Flash", "description": "Rápido e equilibrado (recomendado)"},
+    {"id": "gemini-2.5-pro", "name": "Gemini 2.5 Pro", "description": "Raciocínio avançado e sínteses profundas"},
+    {"id": "gemini-2.5-flash-lite", "name": "Gemini 2.5 Flash-Lite", "description": "Ultra leve e econômico"},
+    {"id": "gemini-2.0-flash", "name": "Gemini 2.0 Flash", "description": "Geração anterior rápida e estável"},
+    {"id": "gemini-1.5-pro", "name": "Gemini 1.5 Pro", "description": "Contexto longo clássico"},
+    {"id": "gemini-1.5-flash", "name": "Gemini 1.5 Flash", "description": "Leve e econômico (legado)"},
+]
+
+
+def _sanitizar_modelo_gemini(modelo: str) -> str:
+    m = (modelo or "").strip()
+    if m.startswith("models/"):
+        m = m[len("models/"):]
+    if not m or not re.fullmatch(r"[A-Za-z0-9._-]{2,100}", m):
+        return DEFAULT_GEMINI_MODEL
+    return m
+
+
+def _mascarar_segredo(valor: str) -> str:
+    v = (valor or "").strip()
+    if not v:
+        return ""
+    if len(v) <= 8:
+        return "•" * len(v)
+    return f"{v[:4]}••••••{v[-4:]}"
+
+
+def _atualizar_env_vars(updates: dict):
+    """Atualiza variáveis no arquivo .env preservando comentários e demais chaves, e atualiza os.environ."""
+    env_path = os.path.join(BASE_DIR, ".env")
+    linhas = []
+    if os.path.exists(env_path):
+        with open(env_path, "r", encoding="utf-8") as f:
+            linhas = f.read().splitlines()
+
+    chaves_restantes = dict(updates)
+    novas_linhas = []
+    for linha in linhas:
+        stripped = linha.strip()
+        if not stripped or stripped.startswith("#") or "=" not in stripped:
+            novas_linhas.append(linha)
+            continue
+        k = stripped.split("=", 1)[0].strip()
+        if k in chaves_restantes:
+            val = str(chaves_restantes.pop(k)).replace("\r", "").replace("\n", "")
+            novas_linhas.append(f"{k}={val}")
+        else:
+            novas_linhas.append(linha)
+
+    for k, v in chaves_restantes.items():
+        val = str(v).replace("\r", "").replace("\n", "")
+        novas_linhas.append(f"{k}={val}")
+
+    with open(env_path, "w", encoding="utf-8") as f:
+        f.write("\n".join(novas_linhas) + "\n")
+
+    for k, v in updates.items():
+        os.environ[k] = str(v)
+
+
+def _obter_chave_e_fonte_gemini(user_id: int):
+    db_key = (get_config(user_id, "GEMINI_API_KEY") or "").strip()
+    if db_key:
+        return db_key, "db"
+    env_key = (os.getenv("GEMINI_API_KEY") or "").strip()
+    if env_key:
+        return env_key, "env"
+    return "", "none"
+
+
+def _resumo_config_gemini(user_id: int):
+    key, source = _obter_chave_e_fonte_gemini(user_id)
+    modelo = _sanitizar_modelo_gemini(
+        get_config(user_id, "GEMINI_MODEL") or os.getenv("GEMINI_MODEL") or DEFAULT_GEMINI_MODEL
+    )
+    return {
+        "hasKey": bool(key),
+        "keySource": source,
+        "maskedKey": _mascarar_segredo(key),
+        "model": modelo,
+        "defaultModel": DEFAULT_GEMINI_MODEL,
+        "modelosSugeridos": GEMINI_MODELOS_PADRAO,
+    }
+
+
+def _resumo_config_drive():
+    st = status_drive()
+    cred_path = get_credentials_path()
+    token_path = get_token_path()
+    tem_cred = os.path.exists(cred_path)
+    tem_token = os.path.exists(token_path)
+
+    cred_info = None
+    if tem_cred:
+        try:
+            with open(cred_path, "r", encoding="utf-8") as f:
+                raw = json.load(f)
+            client_type = "installed" if "installed" in raw else ("web" if "web" in raw else "desconhecido")
+            sec = raw.get("installed") or raw.get("web") or {}
+            cred_info = {
+                "clientType": client_type,
+                "projectId": sec.get("project_id", ""),
+                "clientIdMasked": _mascarar_segredo(sec.get("client_id", "")),
+                "fileName": os.path.basename(cred_path),
+            }
+        except Exception:
+            cred_info = {"clientType": "invalido", "projectId": "", "clientIdMasked": "", "fileName": os.path.basename(cred_path)}
+
+    token_info = None
+    if tem_token:
+        try:
+            with open(token_path, "r", encoding="utf-8") as f:
+                td = json.load(f)
+            token_info = {
+                "scopes": td.get("scopes", []),
+                "expiry": td.get("expiry", ""),
+                "hasRefreshToken": bool(td.get("refresh_token")),
+                "fileName": os.path.basename(token_path),
+            }
+        except Exception:
+            token_info = {"scopes": [], "expiry": "", "hasRefreshToken": False, "fileName": os.path.basename(token_path)}
+
+    return {
+        "status": st.get("status", "nao_configurado"),
+        "mensagem": st.get("mensagem", ""),
+        "syncEnabled": is_sync_enabled(),
+        "folderName": get_folder_name(),
+        "hasCredentials": tem_cred,
+        "credentialsInfo": cred_info,
+        "hasToken": tem_token,
+        "tokenInfo": token_info,
+    }
+
+
 def api_salvarChaveGemini(user, api_key):
     set_config(user["id"], "GEMINI_API_KEY", api_key.strip())
     return {"success": True, "message": "Chave da API Gemini guardada com segurança no banco local!"}
@@ -1080,13 +1224,17 @@ def api_salvarChaveGemini(user, api_key):
 
 def api_chamarAssistenteIA(user, acao, texto_conteudo, categoria_atual):
     try:
-        api_key = get_config(user["id"], "GEMINI_API_KEY") or os.getenv("GEMINI_API_KEY")
+        api_key, _ = _obter_chave_e_fonte_gemini(user["id"])
         if not api_key:
             return {
                 "success": False,
                 "needKey": True,
-                "message": "Configure a sua chave da API do Google Gemini no arquivo .env (GEMINI_API_KEY=...) ou clique no ícone de engrenagem.",
+                "message": "Configure a sua chave da API do Google AI Studio na aba APIs & Integrações ou no arquivo .env.",
             }
+
+        modelo = _sanitizar_modelo_gemini(
+            get_config(user["id"], "GEMINI_MODEL") or os.getenv("GEMINI_MODEL") or DEFAULT_GEMINI_MODEL
+        )
 
         prompt = ""
         if acao == "resumir":
@@ -1105,7 +1253,7 @@ def api_chamarAssistenteIA(user, acao, texto_conteudo, categoria_atual):
                 + texto_conteudo
             )
 
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent?key={api_key}"
         payload = {"contents": [{"parts": [{"text": prompt}]}]}
 
         resp = requests.post(url, json=payload, timeout=30)
@@ -1405,6 +1553,312 @@ async def rota_info_rede(request: Request):
     if not user:
         return _nao_autenticado_response()
     return JSONResponse(content=api_getInfoRede(user))
+
+
+# ================= ROTAS DE CONFIGURAÇÃO DE APIs (AI STUDIO & GOOGLE DRIVE) =================
+
+@app.get("/api/apis/config")
+async def rota_get_apis_config(request: Request):
+    user = obter_usuario_request(request)
+    if not user:
+        return _nao_autenticado_response()
+    return JSONResponse(
+        content={
+            "gemini": _resumo_config_gemini(user["id"]),
+            "drive": _resumo_config_drive(),
+            "isAdmin": user["isAdmin"],
+        }
+    )
+
+
+@app.post("/api/apis/gemini")
+async def rota_salvar_apis_gemini(request: Request):
+    user = obter_usuario_request(request)
+    if not user:
+        return _nao_autenticado_response()
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+
+    if body.get("clearKey"):
+        set_config(user["id"], "GEMINI_API_KEY", "")
+    elif isinstance(body.get("apiKey"), str) and body.get("apiKey").strip():
+        set_config(user["id"], "GEMINI_API_KEY", body["apiKey"].strip())
+
+    if isinstance(body.get("model"), str) and body.get("model").strip():
+        modelo_limpo = _sanitizar_modelo_gemini(body["model"])
+        set_config(user["id"], "GEMINI_MODEL", modelo_limpo)
+
+    return JSONResponse(
+        content={
+            "success": True,
+            "message": "Configurações do Google AI Studio salvas com sucesso!",
+            "gemini": _resumo_config_gemini(user["id"]),
+        }
+    )
+
+
+@app.post("/api/apis/gemini/modelos")
+async def rota_listar_modelos_gemini(request: Request):
+    user = obter_usuario_request(request)
+    if not user:
+        return _nao_autenticado_response()
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+
+    api_key = (body.get("apiKey") or "").strip() if isinstance(body, dict) else ""
+    if not api_key:
+        api_key, _ = _obter_chave_e_fonte_gemini(user["id"])
+    if not api_key:
+        return JSONResponse(
+            content={
+                "success": False,
+                "modelos": GEMINI_MODELOS_PADRAO,
+                "message": "Informe ou salve uma API Key do AI Studio para consultar os modelos disponíveis na sua conta.",
+            }
+        )
+
+    try:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models?key={api_key}&pageSize=100"
+        resp = requests.get(url, timeout=20)
+        data = resp.json()
+        if "error" in data:
+            return JSONResponse(
+                content={
+                    "success": False,
+                    "modelos": GEMINI_MODELOS_PADRAO,
+                    "message": f"Erro ao consultar AI Studio: {data['error'].get('message', '')}",
+                }
+            )
+
+        modelos = []
+        for m in data.get("models", []):
+            metodos = m.get("supportedGenerationMethods") or []
+            if "generateContent" not in metodos:
+                continue
+            mid = (m.get("name") or "").replace("models/", "").strip()
+            if not mid or "embedding" in mid or "aqa" in mid:
+                continue
+            modelos.append(
+                {
+                    "id": mid,
+                    "name": m.get("displayName") or mid,
+                    "description": (m.get("description") or "")[:120],
+                }
+            )
+
+        modelos.sort(key=lambda x: (0 if x["id"].startswith("gemini-2.5") else (1 if x["id"].startswith("gemini-2") else 2), x["id"]))
+        return JSONResponse(
+            content={
+                "success": True,
+                "modelos": modelos or GEMINI_MODELOS_PADRAO,
+                "message": f"{len(modelos)} modelos compatíveis carregados do Google AI Studio.",
+            }
+        )
+    except Exception as e:
+        return JSONResponse(
+            content={
+                "success": False,
+                "modelos": GEMINI_MODELOS_PADRAO,
+                "message": f"Falha ao listar modelos do AI Studio: {str(e)}",
+            }
+        )
+
+
+@app.post("/api/apis/gemini/testar")
+async def rota_testar_gemini(request: Request):
+    user = obter_usuario_request(request)
+    if not user:
+        return _nao_autenticado_response()
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+
+    api_key = (body.get("apiKey") or "").strip() if isinstance(body, dict) else ""
+    if not api_key:
+        api_key, _ = _obter_chave_e_fonte_gemini(user["id"])
+    if not api_key:
+        return JSONResponse(
+            content={"success": False, "message": "Nenhuma API Key configurada para testar."}
+        )
+
+    modelo_raw = (body.get("model") or "").strip() if isinstance(body, dict) else ""
+    if not modelo_raw:
+        modelo_raw = get_config(user["id"], "GEMINI_MODEL") or os.getenv("GEMINI_MODEL") or DEFAULT_GEMINI_MODEL
+    modelo = _sanitizar_modelo_gemini(modelo_raw)
+
+    t0 = time.time()
+    try:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent?key={api_key}"
+        payload = {
+            "contents": [{"parts": [{"text": "Responda apenas com a palavra OK."}]}],
+            "generationConfig": {"maxOutputTokens": 16},
+        }
+        resp = requests.post(url, json=payload, timeout=25)
+        data = resp.json()
+        latencia_ms = int((time.time() - t0) * 1000)
+
+        if "error" in data:
+            return JSONResponse(
+                content={
+                    "success": False,
+                    "model": modelo,
+                    "latencyMs": latencia_ms,
+                    "message": f"Erro na API Gemini ({modelo}): {data['error'].get('message', '')}",
+                }
+            )
+
+        texto = (
+            data.get("candidates", [{}])[0]
+            .get("content", {})
+            .get("parts", [{}])[0]
+            .get("text", "")
+            .strip()
+        )
+        return JSONResponse(
+            content={
+                "success": True,
+                "model": modelo,
+                "latencyMs": latencia_ms,
+                "reply": texto or "OK",
+                "message": f"Conexão confirmada com {modelo} ({latencia_ms} ms)!",
+            }
+        )
+    except Exception as e:
+        return JSONResponse(
+            content={
+                "success": False,
+                "model": modelo,
+                "message": f"Erro ao testar conexão com {modelo}: {str(e)}",
+            }
+        )
+
+
+@app.post("/api/apis/drive/config")
+async def rota_salvar_drive_config(request: Request):
+    user = obter_usuario_request(request)
+    if not user:
+        return _nao_autenticado_response()
+    if not user["isAdmin"]:
+        return JSONResponse(
+            status_code=403,
+            content={"success": False, "message": "Apenas o administrador pode alterar as configurações da API do Google Drive."},
+        )
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+
+    env_updates = {}
+    if "syncEnabled" in body:
+        env_updates["GOOGLE_DRIVE_SYNC_ENABLED"] = "true" if body.get("syncEnabled") else "false"
+    if isinstance(body.get("folderName"), str) and body.get("folderName").strip():
+        env_updates["GOOGLE_DRIVE_FOLDER_NAME"] = body["folderName"].strip()
+
+    cred_raw = body.get("credentialsJson")
+    if isinstance(cred_raw, str) and cred_raw.strip():
+        try:
+            parsed = json.loads(cred_raw)
+        except Exception as e:
+            return JSONResponse(
+                status_code=400,
+                content={"success": False, "message": f"JSON inválido em credentials.json: {str(e)}"},
+            )
+        sec = parsed.get("installed") or parsed.get("web") if isinstance(parsed, dict) else None
+        if not isinstance(sec, dict) or not sec.get("client_id") or not sec.get("client_secret"):
+            return JSONResponse(
+                status_code=400,
+                content={"success": False, "message": "credentials.json inválido: precisa conter a seção 'installed' ou 'web' com client_id e client_secret."},
+            )
+        cred_path = get_credentials_path()
+        with open(cred_path, "w", encoding="utf-8") as f:
+            json.dump(parsed, f, indent=2, ensure_ascii=False)
+
+    if env_updates:
+        _atualizar_env_vars(env_updates)
+
+    return JSONResponse(
+        content={
+            "success": True,
+            "message": "Configurações do Google Drive salvas com sucesso!",
+            "drive": _resumo_config_drive(),
+        }
+    )
+
+
+@app.post("/api/apis/drive/autorizar")
+async def rota_autorizar_drive(request: Request):
+    user = obter_usuario_request(request)
+    if not user:
+        return _nao_autenticado_response()
+    if not user["isAdmin"]:
+        return JSONResponse(
+            status_code=403,
+            content={"success": False, "message": "Apenas o administrador pode autorizar a conta do Google Drive."},
+        )
+    creds, err = get_google_credentials(force_reauth=True, interactive=True)
+    if err or not creds:
+        return JSONResponse(
+            content={
+                "success": False,
+                "message": err or "Não foi possível concluir a autorização OAuth2.",
+                "drive": _resumo_config_drive(),
+            }
+        )
+    return JSONResponse(
+        content={
+            "success": True,
+            "message": "Google Drive e Google Calendar autorizados com sucesso!",
+            "drive": _resumo_config_drive(),
+        }
+    )
+
+
+@app.post("/api/apis/drive/desconectar")
+async def rota_desconectar_drive(request: Request):
+    user = obter_usuario_request(request)
+    if not user:
+        return _nao_autenticado_response()
+    if not user["isAdmin"]:
+        return JSONResponse(
+            status_code=403,
+            content={"success": False, "message": "Apenas o administrador pode desconectar o Google Drive."},
+        )
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+
+    token_path = get_token_path()
+    if os.path.exists(token_path):
+        try:
+            os.remove(token_path)
+        except Exception as e:
+            return JSONResponse(
+                content={"success": False, "message": f"Erro ao remover token.json: {str(e)}", "drive": _resumo_config_drive()}
+            )
+
+    if isinstance(body, dict) and body.get("removerCredenciais"):
+        cred_path = get_credentials_path()
+        if os.path.exists(cred_path):
+            try:
+                os.remove(cred_path)
+            except Exception as e:
+                return JSONResponse(
+                    content={"success": False, "message": f"Token removido, mas erro ao remover credentials.json: {str(e)}", "drive": _resumo_config_drive()}
+                )
+
+    return JSONResponse(
+        content={
+            "success": True,
+            "message": "Sessão do Google Drive desconectada com sucesso.",
+            "drive": _resumo_config_drive(),
+        }
+    )
 
 
 @app.post("/api/{func_name}")

@@ -112,6 +112,60 @@ impl AppConfig {
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())
     }
+
+    pub fn gemini_model_env(&self) -> Option<String> {
+        env::var("GEMINI_MODEL")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+    }
+
+    pub fn atualizar_env_vars(&self, updates: &[(&str, String)]) -> Result<(), String> {
+        let env_path = self.base_dir.join(".env");
+        let linhas: Vec<String> = if env_path.exists() {
+            fs::read_to_string(&env_path)
+                .map_err(|e| format!("Erro ao ler .env: {}", e))?
+                .lines()
+                .map(|l| l.to_string())
+                .collect()
+        } else {
+            Vec::new()
+        };
+
+        let mut restantes: Vec<(String, String)> = updates
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.replace(['\r', '\n'], "")))
+            .collect();
+
+        let mut novas_linhas = Vec::with_capacity(linhas.len() + restantes.len());
+        for linha in linhas {
+            let trimmed = linha.trim();
+            if trimmed.is_empty() || trimmed.starts_with('#') || !trimmed.contains('=') {
+                novas_linhas.push(linha);
+                continue;
+            }
+            let key = trimmed.split_once('=').map(|(k, _)| k.trim()).unwrap_or("");
+            if let Some(pos) = restantes.iter().position(|(k, _)| k == key) {
+                let (k, v) = restantes.remove(pos);
+                novas_linhas.push(format!("{}={}", k, v));
+            } else {
+                novas_linhas.push(linha);
+            }
+        }
+
+        for (k, v) in restantes {
+            novas_linhas.push(format!("{}={}", k, v));
+        }
+
+        let mut conteudo = novas_linhas.join("\n");
+        conteudo.push('\n');
+        fs::write(&env_path, conteudo).map_err(|e| format!("Erro ao salvar .env: {}", e))?;
+
+        for (k, v) in updates {
+            env::set_var(k, v.replace(['\r', '\n'], ""));
+        }
+        Ok(())
+    }
 }
 
 pub fn resolve_path(base_dir: &Path, raw: &str) -> PathBuf {

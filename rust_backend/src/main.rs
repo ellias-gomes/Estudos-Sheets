@@ -160,6 +160,29 @@ async fn main() {
         .route("/api/sincronizarDrive", post(handlers::rota_sincronizar_drive))
         .route("/api/restaurarDrive", post(handlers::rota_restaurar_drive))
         .route("/api/infoRede", get(handlers::rota_info_rede))
+        // Configuração de APIs (AI Studio & Google Drive)
+        .route("/api/apis/config", get(handlers::rota_get_apis_config))
+        .route("/api/apis/gemini", post(handlers::rota_salvar_apis_gemini))
+        .route(
+            "/api/apis/gemini/modelos",
+            post(handlers::rota_listar_modelos_gemini),
+        )
+        .route(
+            "/api/apis/gemini/testar",
+            post(handlers::rota_testar_gemini),
+        )
+        .route(
+            "/api/apis/drive/config",
+            post(handlers::rota_salvar_drive_config),
+        )
+        .route(
+            "/api/apis/drive/autorizar",
+            post(handlers::rota_autorizar_drive),
+        )
+        .route(
+            "/api/apis/drive/desconectar",
+            post(handlers::rota_desconectar_drive),
+        )
         // RPC genérico (48 funções)
         .route("/api/:func_name", post(handlers::generic_api_endpoint))
         // Ícones e manifesto públicos (PWA / favicon)
