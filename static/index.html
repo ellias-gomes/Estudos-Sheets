@@ -2185,6 +2185,46 @@
               </div>
 
               <div id="feedbackAcaoDrive" class="hidden text-xs rounded-xl p-3 border leading-relaxed"></div>
+
+              <!-- Painel interativo do fluxo OAuth2 no navegador do usuário -->
+              <div id="boxFluxoOAuthDrive" class="hidden atelier-card-subtle p-4 space-y-3 border" style="border-color: var(--slate-blue-border);">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="space-y-0.5">
+                    <div class="text-xs font-semibold flex items-center space-x-1.5" style="color: var(--slate-blue);">
+                      <i class="fa-brands fa-google"></i>
+                      <span>Autorização Google aberta no seu navegador</span>
+                    </div>
+                    <p id="textoInstrucaoOAuthDrive" class="text-[11px] leading-relaxed" style="color: var(--text-secondary);"></p>
+                  </div>
+                  <button type="button" onclick="fecharBoxOAuthDrive()" class="atelier-btn-ghost p-1 rounded-md text-xs" title="Fechar painel">
+                    <i class="fa-solid fa-xmark"></i>
+                  </button>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                  <a id="linkAbrirOAuthDrive" href="#" target="_blank" class="atelier-btn-primary px-3.5 py-2 rounded-lg text-xs font-semibold inline-flex items-center space-x-1.5">
+                    <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>
+                    <span>Abrir Página de Autorização do Google</span>
+                  </a>
+                  <button type="button" onclick="copiarLinkOAuthDrive()" class="atelier-btn-secondary px-3 py-2 rounded-lg text-xs font-semibold inline-flex items-center space-x-1.5">
+                    <i class="fa-regular fa-copy text-[11px]"></i>
+                    <span>Copiar Link</span>
+                  </button>
+                </div>
+
+                <div id="boxColarCodigoOAuthDrive" class="space-y-2 pt-2 border-t" style="border-color: var(--border-subtle);">
+                  <label for="inputCodigoOAuthDrive" class="block text-[11px] font-semibold" style="color: var(--text-primary);">
+                    Passo 2 (servidor remoto): cole a URL inteira da barra de endereços após autorizar (ou apenas o código <code class="font-mono-num">code=...</code>)
+                  </label>
+                  <div class="flex flex-col sm:flex-row gap-2">
+                    <input type="text" id="inputCodigoOAuthDrive" autocomplete="off" placeholder="Ex: http://localhost:8080/api/apis/drive/callback?state=...&code=4/0A..." class="flex-1 border rounded-xl px-3 py-2 text-xs font-mono-num">
+                    <button type="button" id="btnConcluirOAuthDrive" onclick="concluirAutorizacaoDrive()" class="atelier-btn-primary px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center justify-center space-x-1.5 flex-shrink-0">
+                      <i class="fa-solid fa-check"></i>
+                      <span>Concluir Autorização</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
             </form>
 
             <!-- Guia rápido dobrável -->
@@ -4490,18 +4530,108 @@
       }
     }
 
+    let oauthDriveStateAtual = '';
+    let oauthDriveUrlAtual = '';
+
+    window.addEventListener('message', function(event) {
+      if (event && event.data && event.data.type === 'study_hub_drive_oauth_ok') {
+        fecharBoxOAuthDrive();
+        _renderFeedbackBox('feedbackAcaoDrive', 'sucesso', 'Google Drive e Google Calendar autorizados com sucesso!');
+        mostrarToast('Google Drive e Google Calendar autorizados com sucesso!', 'sucesso');
+        carregarConfigApis();
+        carregarStatusDrive();
+      }
+    });
+
+    function fecharBoxOAuthDrive() {
+      const box = document.getElementById('boxFluxoOAuthDrive');
+      if (box) box.classList.add('hidden');
+      const inp = document.getElementById('inputCodigoOAuthDrive');
+      if (inp) inp.value = '';
+    }
+
+    async function copiarLinkOAuthDrive() {
+      if (!oauthDriveUrlAtual) return;
+      try {
+        await navigator.clipboard.writeText(oauthDriveUrlAtual);
+        mostrarToast('Link de autorização copiado!', 'sucesso');
+      } catch (e) {
+        mostrarToast('Não foi possível copiar automaticamente. Use o botão "Abrir Página de Autorização".', 'aviso');
+      }
+    }
+
     async function autorizarGoogleDrive() {
       const btn = document.getElementById('btnAutorizarDrive');
       if (btn) {
         btn.disabled = true;
-        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Aguardando Google...</span>';
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Gerando link...</span>';
       }
-      _renderFeedbackBox('feedbackAcaoDrive', 'info', 'Iniciando fluxo OAuth2 do Google. Conclua a autorização na aba do navegador aberta pelo servidor (timeout 120s).');
       try {
-        const resp = await fetch('/api/apis/drive/autorizar', { method: 'POST' });
+        const resp = await fetch('/api/apis/drive/autorizar', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ origin: window.location.origin })
+        });
+        const data = await resp.json();
+        if (!data.success || !data.authUrl) {
+          _renderFeedbackBox('feedbackAcaoDrive', 'erro', data.message || 'Não foi possível gerar o link OAuth2.');
+          mostrarToast(data.message || 'Erro ao gerar link OAuth2.', 'erro');
+          return;
+        }
+
+        oauthDriveStateAtual = data.state || '';
+        oauthDriveUrlAtual = data.authUrl;
+
+        const box = document.getElementById('boxFluxoOAuthDrive');
+        const linkEl = document.getElementById('linkAbrirOAuthDrive');
+        const instrEl = document.getElementById('textoInstrucaoOAuthDrive');
+        if (linkEl) linkEl.href = data.authUrl;
+        if (instrEl) {
+          if (data.isAutoCallback) {
+            instrEl.innerText = 'Abrimos a tela de login do Google no seu navegador. Ao autorizar, esta página será atualizada automaticamente (se preferir, você também pode colar a URL de retorno abaixo).';
+          } else {
+            instrEl.innerText = 'Como você está acessando o servidor por outro dispositivo/rede, após aprovar no Google seu navegador será redirecionado para localhost (pode aparecer "não foi possível conectar" — isso é normal). Copie a URL completa da barra de endereços e cole abaixo.';
+          }
+        }
+        if (box) box.classList.remove('hidden');
+        _renderFeedbackBox('feedbackAcaoDrive', 'info', 'Link de autorização pronto no seu navegador. Conclua o login na aba aberta.');
+
+        window.open(data.authUrl, '_blank');
+      } catch (e) {
+        _renderFeedbackBox('feedbackAcaoDrive', 'erro', 'Erro ao iniciar autorização OAuth2.');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = '<i class="fa-brands fa-google"></i> <span>Autorizar / Reconectar</span>';
+        }
+      }
+    }
+
+    async function concluirAutorizacaoDrive() {
+      const inp = document.getElementById('inputCodigoOAuthDrive');
+      const btn = document.getElementById('btnConcluirOAuthDrive');
+      const codeOrUrl = (inp?.value || '').trim();
+      if (!codeOrUrl) {
+        mostrarToast('Cole a URL completa de retorno ou o código retornado pelo Google.', 'aviso');
+        if (inp) inp.focus();
+        return;
+      }
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Validando...</span>';
+      }
+      try {
+        const resp = await fetch('/api/apis/drive/concluir', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ codeOrUrl, state: oauthDriveStateAtual })
+        });
         const data = await resp.json();
         _renderFeedbackBox('feedbackAcaoDrive', data.success ? 'sucesso' : 'erro', data.message || '');
-        mostrarToast(data.message || 'Autorização concluída.', data.success ? 'sucesso' : 'erro');
+        mostrarToast(data.message || 'Processo concluído.', data.success ? 'sucesso' : 'erro');
+        if (data.success) {
+          fecharBoxOAuthDrive();
+        }
         if (configApisAtual && data.drive) {
           renderizarConfigApis({ ...configApisAtual, drive: data.drive });
         } else {
@@ -4509,11 +4639,11 @@
         }
         carregarStatusDrive();
       } catch (e) {
-        _renderFeedbackBox('feedbackAcaoDrive', 'erro', 'Erro ao iniciar autorização OAuth2.');
+        _renderFeedbackBox('feedbackAcaoDrive', 'erro', 'Falha de comunicação ao validar código OAuth2.');
       } finally {
         if (btn) {
           btn.disabled = false;
-          btn.innerHTML = '<i class="fa-brands fa-google"></i> <span>Autorizar / Reconectar</span>';
+          btn.innerHTML = '<i class="fa-solid fa-check"></i> <span>Concluir Autorização</span>';
         }
       }
     }

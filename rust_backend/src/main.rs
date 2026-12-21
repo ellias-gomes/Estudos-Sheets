@@ -180,6 +180,14 @@ async fn main() {
             post(handlers::rota_autorizar_drive),
         )
         .route(
+            "/api/apis/drive/callback",
+            get(handlers::rota_callback_drive),
+        )
+        .route(
+            "/api/apis/drive/concluir",
+            post(handlers::rota_concluir_drive),
+        )
+        .route(
             "/api/apis/drive/desconectar",
             post(handlers::rota_desconectar_drive),
         )

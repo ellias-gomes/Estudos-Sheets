@@ -1,5 +1,5 @@
 use axum::body::Bytes;
-use axum::extract::{Multipart, Path as AxumPath, State};
+use axum::extract::{Multipart, Path as AxumPath, Query, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
 use axum::Json;
@@ -34,7 +34,7 @@ use crate::db::{
 };
 use crate::gcalendar_sync::{obter_eventos_google_calendar, sincronizar_tarefas_google_calendar};
 use crate::gdrive_sync::{enviar_backup_para_drive, restaurar_backup_do_drive, status_drive};
-use crate::google_auth::get_google_access_token;
+use crate::google_auth::{concluir_oauth_web, iniciar_oauth_web, processar_callback_oauth_web};
 use crate::importer::{exportar_todos_dados, importar_arquivo_json, importar_arquivo_xlsx};
 use crate::media_fetcher::buscar_metadados_midia;
 
@@ -1356,7 +1356,11 @@ pub async fn rota_salvar_drive_config(
     )
 }
 
-pub async fn rota_autorizar_drive(State(cfg): State<SharedState>, headers: HeaderMap) -> Response {
+pub async fn rota_autorizar_drive(
+    State(cfg): State<SharedState>,
+    headers: HeaderMap,
+    body_bytes: Bytes,
+) -> Response {
     let Some(user) = obter_usuario_request(&cfg, &headers) else {
         return nao_autenticado_response();
     };
@@ -1366,13 +1370,19 @@ pub async fn rota_autorizar_drive(State(cfg): State<SharedState>, headers: Heade
             json!({"success": false, "message": "Apenas o administrador pode autorizar a conta do Google Drive."}),
         );
     }
-    match get_google_access_token(&cfg, true, true).await {
-        Ok(_) => json_resp(
+    let body: Value = serde_json::from_slice(&body_bytes).unwrap_or_else(|_| json!({}));
+    let origin = body.get("origin").and_then(|v| v.as_str()).unwrap_or("");
+
+    match iniciar_oauth_web(&cfg, origin) {
+        Ok((auth_url, state, redirect_uri, is_auto_callback)) => json_resp(
             StatusCode::OK,
             json!({
                 "success": true,
-                "message": "Google Drive e Google Calendar autorizados com sucesso!",
-                "drive": resumo_config_drive(&cfg),
+                "authUrl": auth_url,
+                "state": state,
+                "redirectUri": redirect_uri,
+                "isAutoCallback": is_auto_callback,
+                "message": "Link de autorização gerado! Conclua o login na aba aberta no seu navegador.",
             }),
         ),
         Err(err) => json_resp(
@@ -1380,6 +1390,135 @@ pub async fn rota_autorizar_drive(State(cfg): State<SharedState>, headers: Heade
             json!({
                 "success": false,
                 "message": err,
+                "drive": resumo_config_drive(&cfg),
+            }),
+        ),
+    }
+}
+
+pub async fn rota_callback_drive(
+    State(cfg): State<SharedState>,
+    Query(params): Query<std::collections::HashMap<String, String>>,
+) -> Response {
+    if let Some(err_google) = params.get("error").filter(|s| !s.trim().is_empty()) {
+        let html = format!(
+            "<html><body style='font-family:sans-serif;text-align:center;padding:40px;background:#F6F3EC;color:#1C1917'><h2>Autorização cancelada</h2><p>O Google retornou: {}</p></body></html>",
+            err_google
+        );
+        return (StatusCode::BAD_REQUEST, Html(html)).into_response();
+    }
+
+    let code = params.get("code").map(|s| s.trim()).unwrap_or("");
+    let state = params.get("state").map(|s| s.trim()).unwrap_or("");
+    if code.is_empty() || state.is_empty() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Html("<html><body style='font-family:sans-serif;text-align:center;padding:40px;background:#F6F3EC;color:#1C1917'><h2>Sessão OAuth inválida ou expirada</h2><p>Volte ao Study Hub e clique em <b>Autorizar / Reconectar</b> novamente.</p></body></html>".to_string()),
+        )
+            .into_response();
+    }
+
+    match processar_callback_oauth_web(&cfg, code, state).await {
+        Ok(_) => Html(
+            r#"<!DOCTYPE html><html lang="pt"><head><meta charset="UTF-8"><title>Study Hub — Google Conectado</title></head>
+            <body style="font-family:system-ui,-apple-system,sans-serif;background:#F6F3EC;color:#1C1917;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:24px;">
+              <div style="background:#FFFEFB;border:1px solid #E4DFD3;border-radius:16px;padding:32px;max-width:420px;text-align:center;box-shadow:0 8px 24px rgba(28,25,23,0.08);">
+                <div style="font-size:36px;margin-bottom:10px;">✅</div>
+                <h2 style="margin:0 0 8px;font-size:20px;">Google Drive &amp; Agenda conectados!</h2>
+                <p style="margin:0 0 18px;font-size:14px;color:#57534E;">A autorização foi concluída com sucesso. Você já pode fechar esta aba e voltar ao Study Hub.</p>
+                <button onclick="window.close()" style="background:#B84B28;color:#FFFEFB;border:none;border-radius:10px;padding:10px 18px;font-weight:600;cursor:pointer;">Fechar aba</button>
+              </div>
+              <script>try { if (window.opener) window.opener.postMessage({ type: 'study_hub_drive_oauth_ok' }, '*'); } catch(e) {}</script>
+            </body></html>"#
+                .to_string(),
+        )
+        .into_response(),
+        Err(msg) => (
+            StatusCode::BAD_REQUEST,
+            Html(format!(
+                "<html><body style='font-family:sans-serif;text-align:center;padding:40px;background:#F6F3EC;color:#1C1917'><h2>Erro na autorização</h2><p>{}</p></body></html>",
+                msg
+            )),
+        )
+            .into_response(),
+    }
+}
+
+pub async fn rota_concluir_drive(
+    State(cfg): State<SharedState>,
+    headers: HeaderMap,
+    body_bytes: Bytes,
+) -> Response {
+    let Some(user) = obter_usuario_request(&cfg, &headers) else {
+        return nao_autenticado_response();
+    };
+    if !user.is_admin {
+        return json_resp(
+            StatusCode::FORBIDDEN,
+            json!({"success": false, "message": "Apenas o administrador pode concluir a autorização do Google Drive."}),
+        );
+    }
+    let body: Value = serde_json::from_slice(&body_bytes).unwrap_or_else(|_| json!({}));
+    let raw = body
+        .get("codeOrUrl")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim();
+    let state_in = body
+        .get("state")
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+
+    if raw.is_empty() {
+        return json_resp(
+            StatusCode::BAD_REQUEST,
+            json!({"success": false, "message": "Cole a URL completa de redirecionamento ou o código retornado pelo Google."}),
+        );
+    }
+
+    let mut code = raw.to_string();
+    let mut state_found = state_in;
+    if raw.contains("code=") {
+        let query = raw.split_once('?').map(|(_, q)| q).unwrap_or(raw);
+        let query = query.split('#').next().unwrap_or(query);
+        code.clear();
+        for pair in query.split('&') {
+            if let Some((k, v)) = pair.split_once('=') {
+                let decoded = percent_encoding::percent_decode_str(v)
+                    .decode_utf8_lossy()
+                    .trim()
+                    .to_string();
+                if k == "code" {
+                    code = decoded;
+                } else if k == "state" && !decoded.is_empty() {
+                    state_found = Some(decoded);
+                }
+            }
+        }
+    }
+
+    if code.is_empty() {
+        return json_resp(
+            StatusCode::BAD_REQUEST,
+            json!({"success": false, "message": "Não foi possível encontrar o parâmetro 'code' no texto colado."}),
+        );
+    }
+
+    match concluir_oauth_web(&cfg, &code, state_found.as_deref()).await {
+        Ok(msg) => json_resp(
+            StatusCode::OK,
+            json!({
+                "success": true,
+                "message": msg,
+                "drive": resumo_config_drive(&cfg),
+            }),
+        ),
+        Err(msg) => json_resp(
+            StatusCode::OK,
+            json!({
+                "success": false,
+                "message": msg,
                 "drive": resumo_config_drive(&cfg),
             }),
         ),

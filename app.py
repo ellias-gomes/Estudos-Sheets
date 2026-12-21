@@ -4,8 +4,10 @@ import json
 import base64
 import time
 import socket
+import secrets
 import requests
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
+from urllib.parse import urlencode, urlparse, parse_qs
 from fastapi import FastAPI, Request, UploadFile, File
 from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
 from fastapi.middleware.cors import CORSMiddleware
@@ -39,7 +41,7 @@ from gdrive_sync import (
     is_sync_enabled,
     get_folder_name,
 )
-from google_auth import get_google_credentials, get_credentials_path, get_token_path
+from google_auth import get_google_credentials, get_credentials_path, get_token_path, SCOPES
 from media_fetcher import buscar_metadados_midia
 from gcalendar_sync import sincronizar_tarefas_google_calendar, obter_eventos_google_calendar
 
@@ -1790,6 +1792,97 @@ async def rota_salvar_drive_config(request: Request):
     )
 
 
+_OAUTH_PENDING_STATES = {}
+
+
+def _limpar_estados_oauth_expirados():
+    agora = time.time()
+    expirados = [k for k, v in _OAUTH_PENDING_STATES.items() if agora - v.get("created_at", 0) > 900]
+    for k in expirados:
+        _OAUTH_PENDING_STATES.pop(k, None)
+
+
+def _ler_client_secret_google():
+    cred_path = get_credentials_path()
+    if not os.path.exists(cred_path):
+        return None, "Arquivo credentials.json não encontrado. Importe ou cole as credenciais OAuth acima e salve primeiro."
+    try:
+        with open(cred_path, "r", encoding="utf-8") as f:
+            raw = json.load(f)
+        is_web = "installed" not in raw and "web" in raw
+        sec = raw.get("installed") or raw.get("web")
+        if not isinstance(sec, dict) or not sec.get("client_id") or not sec.get("client_secret"):
+            return None, "credentials.json inválido: precisa conter a seção 'installed' ou 'web' com client_id e client_secret."
+        return {
+            "client_id": sec["client_id"],
+            "client_secret": sec["client_secret"],
+            "auth_uri": sec.get("auth_uri") or "https://accounts.google.com/o/oauth2/auth",
+            "token_uri": sec.get("token_uri") or "https://oauth2.googleapis.com/token",
+            "redirect_uris": sec.get("redirect_uris") or [],
+            "is_web": is_web,
+        }, None
+    except Exception as e:
+        return None, f"Erro ao ler credentials.json: {str(e)}"
+
+
+def _escolher_redirect_uri_google(origin: str, cs: dict):
+    origin_clean = (origin or "").strip().rstrip("/")
+    parsed = urlparse(origin_clean) if origin_clean else None
+    host = (parsed.hostname or "").lower() if parsed else ""
+    is_local = host in ("localhost", "127.0.0.1")
+
+    callback_origin = f"{origin_clean}/api/apis/drive/callback" if origin_clean else ""
+    if cs.get("is_web") and callback_origin and callback_origin in (cs.get("redirect_uris") or []):
+        return callback_origin, True
+    if is_local and callback_origin:
+        return callback_origin, True
+    porta = os.getenv("PORT", "8080").strip() or "8080"
+    return f"http://localhost:{porta}/api/apis/drive/callback", False
+
+
+def _trocar_codigo_oauth_google(code: str, redirect_uri: str):
+    cs, err = _ler_client_secret_google()
+    if err or not cs:
+        return False, err or "credentials.json inválido."
+
+    try:
+        resp = requests.post(
+            cs["token_uri"],
+            data={
+                "code": code,
+                "client_id": cs["client_id"],
+                "client_secret": cs["client_secret"],
+                "redirect_uri": redirect_uri,
+                "grant_type": "authorization_code",
+            },
+            timeout=25,
+        )
+        data = resp.json()
+        if resp.status_code >= 400 or "access_token" not in data:
+            detalhe = data.get("error_description") or data.get("error") or resp.text
+            return False, f"Falha ao trocar código OAuth2 no Google: {detalhe}"
+
+        expires_in = int(data.get("expires_in", 3600) or 3600)
+        expiry_dt = datetime.now(timezone.utc) + timedelta(seconds=expires_in)
+        token_data = {
+            "token": data["access_token"],
+            "refresh_token": data.get("refresh_token"),
+            "token_uri": cs["token_uri"],
+            "client_id": cs["client_id"],
+            "client_secret": cs["client_secret"],
+            "scopes": list(SCOPES),
+            "universe_domain": "googleapis.com",
+            "account": "",
+            "expiry": expiry_dt.strftime("%Y-%m-%dT%H:%M:%S.%fZ"),
+        }
+        token_path = get_token_path()
+        with open(token_path, "w", encoding="utf-8") as f:
+            json.dump(token_data, f, indent=2, ensure_ascii=False)
+        return True, "Google Drive e Google Calendar autorizados com sucesso!"
+    except Exception as e:
+        return False, f"Erro ao concluir autorização OAuth2: {str(e)}"
+
+
 @app.post("/api/apis/drive/autorizar")
 async def rota_autorizar_drive(request: Request):
     user = obter_usuario_request(request)
@@ -1800,19 +1893,138 @@ async def rota_autorizar_drive(request: Request):
             status_code=403,
             content={"success": False, "message": "Apenas o administrador pode autorizar a conta do Google Drive."},
         )
-    creds, err = get_google_credentials(force_reauth=True, interactive=True)
-    if err or not creds:
-        return JSONResponse(
-            content={
-                "success": False,
-                "message": err or "Não foi possível concluir a autorização OAuth2.",
-                "drive": _resumo_config_drive(),
-            }
-        )
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+
+    cs, err = _ler_client_secret_google()
+    if err or not cs:
+        return JSONResponse(content={"success": False, "message": err, "drive": _resumo_config_drive()})
+
+    origin = (body.get("origin") or "").strip() if isinstance(body, dict) else ""
+    redirect_uri, is_auto_callback = _escolher_redirect_uri_google(origin, cs)
+
+    _limpar_estados_oauth_expirados()
+    state = secrets.token_urlsafe(24)
+    _OAUTH_PENDING_STATES[state] = {
+        "redirect_uri": redirect_uri,
+        "created_at": time.time(),
+    }
+
+    params = urlencode(
+        {
+            "client_id": cs["client_id"],
+            "redirect_uri": redirect_uri,
+            "response_type": "code",
+            "scope": " ".join(SCOPES),
+            "access_type": "offline",
+            "prompt": "consent",
+            "state": state,
+        }
+    )
+    auth_url = f"{cs['auth_uri']}?{params}"
+
     return JSONResponse(
         content={
             "success": True,
-            "message": "Google Drive e Google Calendar autorizados com sucesso!",
+            "authUrl": auth_url,
+            "state": state,
+            "redirectUri": redirect_uri,
+            "isAutoCallback": is_auto_callback,
+            "message": "Link de autorização gerado! Conclua o login na aba aberta no seu navegador.",
+        }
+    )
+
+
+@app.get("/api/apis/drive/callback", response_class=HTMLResponse)
+async def rota_callback_drive(request: Request):
+    _limpar_estados_oauth_expirados()
+    code = (request.query_params.get("code") or "").strip()
+    state = (request.query_params.get("state") or "").strip()
+    erro_google = (request.query_params.get("error") or "").strip()
+
+    if erro_google:
+        return HTMLResponse(
+            content=f"<html><body style='font-family:sans-serif;text-align:center;padding:40px;background:#F6F3EC;color:#1C1917'><h2>Autorização cancelada</h2><p>O Google retornou: {erro_google}</p></body></html>",
+            status_code=400,
+        )
+
+    pending = _OAUTH_PENDING_STATES.pop(state, None) if state else None
+    if not code or not pending:
+        return HTMLResponse(
+            content="<html><body style='font-family:sans-serif;text-align:center;padding:40px;background:#F6F3EC;color:#1C1917'><h2>Sessão OAuth inválida ou expirada</h2><p>Volte ao Study Hub e clique em <b>Autorizar / Reconectar</b> novamente.</p></body></html>",
+            status_code=400,
+        )
+
+    ok, msg = _trocar_codigo_oauth_google(code, pending["redirect_uri"])
+    if not ok:
+        return HTMLResponse(
+            content=f"<html><body style='font-family:sans-serif;text-align:center;padding:40px;background:#F6F3EC;color:#1C1917'><h2>Erro na autorização</h2><p>{msg}</p></body></html>",
+            status_code=400,
+        )
+
+    return HTMLResponse(
+        content="""<!DOCTYPE html><html lang="pt"><head><meta charset="UTF-8"><title>Study Hub — Google Conectado</title></head>
+        <body style="font-family:system-ui,-apple-system,sans-serif;background:#F6F3EC;color:#1C1917;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:24px;">
+          <div style="background:#FFFEFB;border:1px solid #E4DFD3;border-radius:16px;padding:32px;max-width:420px;text-align:center;box-shadow:0 8px 24px rgba(28,25,23,0.08);">
+            <div style="font-size:36px;margin-bottom:10px;">✅</div>
+            <h2 style="margin:0 0 8px;font-size:20px;">Google Drive &amp; Agenda conectados!</h2>
+            <p style="margin:0 0 18px;font-size:14px;color:#57534E;">A autorização foi concluída com sucesso. Você já pode fechar esta aba e voltar ao Study Hub.</p>
+            <button onclick="window.close()" style="background:#B84B28;color:#FFFEFB;border:none;border-radius:10px;padding:10px 18px;font-weight:600;cursor:pointer;">Fechar aba</button>
+          </div>
+          <script>try { if (window.opener) window.opener.postMessage({ type: 'study_hub_drive_oauth_ok' }, '*'); } catch(e) {}</script>
+        </body></html>"""
+    )
+
+
+@app.post("/api/apis/drive/concluir")
+async def rota_concluir_drive(request: Request):
+    user = obter_usuario_request(request)
+    if not user:
+        return _nao_autenticado_response()
+    if not user["isAdmin"]:
+        return JSONResponse(
+            status_code=403,
+            content={"success": False, "message": "Apenas o administrador pode concluir a autorização do Google Drive."},
+        )
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+
+    raw = (body.get("codeOrUrl") or "").strip() if isinstance(body, dict) else ""
+    state_in = (body.get("state") or "").strip() if isinstance(body, dict) else ""
+    if not raw:
+        return JSONResponse(
+            status_code=400,
+            content={"success": False, "message": "Cole a URL completa de redirecionamento ou o código retornado pelo Google."},
+        )
+
+    code = raw
+    state_found = state_in
+    if "code=" in raw:
+        qs = parse_qs(urlparse(raw).query if "://" in raw else raw.lstrip("?"))
+        code = (qs.get("code") or [""])[0].strip()
+        if qs.get("state"):
+            state_found = qs["state"][0].strip()
+
+    if not code:
+        return JSONResponse(
+            status_code=400,
+            content={"success": False, "message": "Não foi possível encontrar o parâmetro 'code' no texto colado."},
+        )
+
+    _limpar_estados_oauth_expirados()
+    pending = _OAUTH_PENDING_STATES.pop(state_found, None) if state_found else None
+    porta = os.getenv("PORT", "8080").strip() or "8080"
+    redirect_uri = pending["redirect_uri"] if pending else f"http://localhost:{porta}/api/apis/drive/callback"
+
+    ok, msg = _trocar_codigo_oauth_google(code, redirect_uri)
+    return JSONResponse(
+        content={
+            "success": ok,
+            "message": msg,
             "drive": _resumo_config_drive(),
         }
     )
