@@ -1589,6 +1589,8 @@ fn servir_estatico_publico_impl(cfg: &AppConfig, filename: &str) -> Response {
         "favicon.ico" => "image/x-icon",
         "apple-touch-icon.png" | "icon-192.png" | "icon-512.png" => "image/png",
         "manifest.webmanifest" => "application/manifest+json",
+        "notion_ink.css" => "text/css; charset=utf-8",
+        "ink_engine.js" | "notion_editor.js" => "application/javascript; charset=utf-8",
         _ => {
             return json_resp(
                 StatusCode::NOT_FOUND,
@@ -1682,6 +1684,12 @@ fn api_get_anotacoes(cfg: &AppConfig, user: &UserPublic) -> Value {
             "link": r.get::<_, Option<String>>("link")?.unwrap_or_default(),
             "anexoNome": r.get::<_, Option<String>>("anexo_nome")?.unwrap_or_default(),
             "anexoUrl": r.get::<_, Option<String>>("anexo_url")?.unwrap_or_default(),
+            "capaUrl": r.get::<_, Option<String>>("capa_url").ok().flatten().unwrap_or_default(),
+            "capaPosicao": r.get::<_, Option<i64>>("capa_posicao").ok().flatten().unwrap_or(50),
+            "icone": r.get::<_, Option<String>>("icone").ok().flatten().unwrap_or_default(),
+            "blocosJson": r.get::<_, Option<String>>("blocos_json").ok().flatten().unwrap_or_default(),
+            "desenhoOverlayJson": r.get::<_, Option<String>>("desenho_overlay_json").ok().flatten().unwrap_or_default(),
+            "larguraPagina": r.get::<_, Option<String>>("largura_pagina").ok().flatten().filter(|s| !s.is_empty()).unwrap_or_else(|| "normal".to_string()),
         });
         Ok((obj, id, uid, materia))
     });
@@ -1715,17 +1723,31 @@ fn api_salvar_anotacao(cfg: &AppConfig, user: &UserPublic, dados: &Value) -> Val
     if let Some(aid) = aid {
         let atual = conn
             .query_row(
-                "SELECT user_id, materia FROM anotacoes WHERE id = ?1",
+                "SELECT user_id, materia, capa_url, capa_posicao, icone, desenho_overlay_json, largura_pagina FROM anotacoes WHERE id = ?1",
                 params![aid],
                 |r| {
                     Ok((
                         r.get::<_, i64>(0)?,
                         r.get::<_, Option<String>>(1)?.unwrap_or_default(),
+                        r.get::<_, Option<String>>(2)?.unwrap_or_default(),
+                        r.get::<_, Option<i64>>(3)?.unwrap_or(50),
+                        r.get::<_, Option<String>>(4)?.unwrap_or_default(),
+                        r.get::<_, Option<String>>(5)?.unwrap_or_default(),
+                        r.get::<_, Option<String>>(6)?.unwrap_or_else(|| "normal".to_string()),
                     ))
                 },
             )
             .ok();
-        let Some((owner_id, old_materia)) = atual else {
+        let Some((
+            owner_id,
+            old_materia,
+            old_capa_url,
+            old_capa_pos,
+            old_icone,
+            old_desenho_overlay,
+            old_largura,
+        )) = atual
+        else {
             return json!({"success": false, "message": "Anotação não encontrada."});
         };
 
@@ -1755,8 +1777,38 @@ fn api_salvar_anotacao(cfg: &AppConfig, user: &UserPublic, dados: &Value) -> Val
             );
         }
 
+        let capa_url = if dados.get("capaUrl").is_some() {
+            json_str(dados, "capaUrl", "")
+        } else {
+            old_capa_url
+        };
+        let capa_posicao = json_i64(dados, "capaPosicao")
+            .unwrap_or(old_capa_pos)
+            .clamp(0, 100);
+        let icone = if dados.get("icone").is_some() {
+            json_str(dados, "icone", "")
+        } else {
+            old_icone
+        };
+        let blocos_json = if dados.get("blocosJson").is_some() {
+            json_str(dados, "blocosJson", "")
+        } else {
+            String::new()
+        };
+        let desenho_overlay_json = if dados.get("desenhoOverlayJson").is_some() {
+            json_str(dados, "desenhoOverlayJson", "")
+        } else {
+            old_desenho_overlay
+        };
+        let largura_raw = if dados.get("larguraPagina").is_some() {
+            json_str(dados, "larguraPagina", "normal")
+        } else {
+            old_largura
+        };
+        let largura_pagina = if largura_raw == "wide" { "wide" } else { "normal" };
+
         if let Err(e) = conn.execute(
-            "UPDATE anotacoes SET materia = ?1, subcategoria = ?2, topico = ?3, conteudo = ?4, tags = ?5, link = ?6, anexo_nome = ?7, anexo_url = ?8 WHERE id = ?9",
+            "UPDATE anotacoes SET materia = ?1, subcategoria = ?2, topico = ?3, conteudo = ?4, tags = ?5, link = ?6, anexo_nome = ?7, anexo_url = ?8, capa_url = ?9, capa_posicao = ?10, icone = ?11, blocos_json = ?12, desenho_overlay_json = ?13, largura_pagina = ?14 WHERE id = ?15",
             params![
                 materia,
                 subcategoria,
@@ -1766,6 +1818,12 @@ fn api_salvar_anotacao(cfg: &AppConfig, user: &UserPublic, dados: &Value) -> Val
                 json_str(dados, "link", ""),
                 anexo_nome,
                 anexo_url,
+                capa_url,
+                capa_posicao,
+                icone,
+                blocos_json,
+                desenho_overlay_json,
+                largura_pagina,
                 aid
             ],
         ) {
@@ -1796,9 +1854,17 @@ fn api_salvar_anotacao(cfg: &AppConfig, user: &UserPublic, dados: &Value) -> Val
 
     let novo_id = gerar_id_unico("NOTE");
     let data_atual = Local::now().format("%d/%m/%Y %H:%M").to_string();
+    let capa_url = json_str(dados, "capaUrl", "");
+    let capa_posicao = json_i64(dados, "capaPosicao").unwrap_or(50).clamp(0, 100);
+    let icone = json_str(dados, "icone", "");
+    let blocos_json = json_str(dados, "blocosJson", "");
+    let desenho_overlay_json = json_str(dados, "desenhoOverlayJson", "");
+    let largura_raw = json_str(dados, "larguraPagina", "normal");
+    let largura_pagina = if largura_raw == "wide" { "wide" } else { "normal" };
+
     if let Err(e) = conn.execute(
-        "INSERT INTO anotacoes (id, user_id, data, materia, subcategoria, topico, conteudo, tags, link, anexo_nome, anexo_url)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+        "INSERT INTO anotacoes (id, user_id, data, materia, subcategoria, topico, conteudo, tags, link, anexo_nome, anexo_url, capa_url, capa_posicao, icone, blocos_json, desenho_overlay_json, largura_pagina)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
         params![
             novo_id,
             target_owner_id,
@@ -1811,6 +1877,12 @@ fn api_salvar_anotacao(cfg: &AppConfig, user: &UserPublic, dados: &Value) -> Val
             json_str(dados, "link", ""),
             anexo_nome,
             anexo_url,
+            capa_url,
+            capa_posicao,
+            icone,
+            blocos_json,
+            desenho_overlay_json,
+            largura_pagina,
         ],
     ) {
         return json!({"success": false, "message": e.to_string()});

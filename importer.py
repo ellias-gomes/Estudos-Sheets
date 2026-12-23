@@ -264,9 +264,10 @@ def importar_arquivo_json(caminho_arquivo: str, user_id: int):
             cursor.execute(
                 """
                 INSERT OR REPLACE INTO anotacoes (
-                    id, user_id, data, materia, subcategoria, topico, conteudo, tags, link, anexo_nome, anexo_url
+                    id, user_id, data, materia, subcategoria, topico, conteudo, tags, link, anexo_nome, anexo_url,
+                    capa_url, capa_posicao, icone, blocos_json, desenho_overlay_json, largura_pagina
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     aid,
@@ -280,6 +281,12 @@ def importar_arquivo_json(caminho_arquivo: str, user_id: int):
                     a.get("link", ""),
                     a.get("anexoNome", a.get("anexo_nome", "")),
                     a.get("anexoUrl", a.get("anexo_url", "")),
+                    a.get("capaUrl", a.get("capa_url", "")) or "",
+                    int(a.get("capaPosicao", a.get("capa_posicao", 50)) or 50),
+                    a.get("icone", "") or "",
+                    a.get("blocosJson", a.get("blocos_json", "")) or "",
+                    a.get("desenhoOverlayJson", a.get("desenho_overlay_json", "")) or "",
+                    a.get("larguraPagina", a.get("largura_pagina", "normal")) or "normal",
                 ),
             )
             resumo["anotacoes"] += 1
@@ -474,6 +481,12 @@ def exportar_todos_dados(user_id: int):
             "link": r["link"],
             "anexoNome": r["anexo_nome"] or "",
             "anexoUrl": r["anexo_url"] or "",
+            "capaUrl": r["capa_url"] or "" if "capa_url" in r.keys() else "",
+            "capaPosicao": int(r["capa_posicao"]) if ("capa_posicao" in r.keys() and r["capa_posicao"] is not None) else 50,
+            "icone": r["icone"] or "" if "icone" in r.keys() else "",
+            "blocosJson": r["blocos_json"] or "" if "blocos_json" in r.keys() else "",
+            "desenhoOverlayJson": r["desenho_overlay_json"] or "" if "desenho_overlay_json" in r.keys() else "",
+            "larguraPagina": r["largura_pagina"] or "normal" if "largura_pagina" in r.keys() else "normal",
         }
         for r in cursor.fetchall()
     ]

@@ -421,6 +421,12 @@ def api_getAnotacoes(user):
             "link": r["link"],
             "anexoNome": r["anexo_nome"] or "",
             "anexoUrl": r["anexo_url"] or "",
+            "capaUrl": r["capa_url"] or "" if "capa_url" in r.keys() else "",
+            "capaPosicao": int(r["capa_posicao"]) if ("capa_posicao" in r.keys() and r["capa_posicao"] is not None) else 50,
+            "icone": r["icone"] or "" if "icone" in r.keys() else "",
+            "blocosJson": r["blocos_json"] or "" if "blocos_json" in r.keys() else "",
+            "desenhoOverlayJson": r["desenho_overlay_json"] or "" if "desenho_overlay_json" in r.keys() else "",
+            "larguraPagina": r["largura_pagina"] or "normal" if "largura_pagina" in r.keys() else "normal",
             "ownerId": owner_info["id"],
             "ownerNome": owner_info["nome"],
             "ownerEmail": owner_info["email"],
@@ -445,7 +451,10 @@ def api_salvarAnotacao(user, dados):
         aid = dados.get("id")
 
         if aid:
-            cursor.execute("SELECT user_id, materia FROM anotacoes WHERE id = ?", (aid,))
+            cursor.execute(
+                "SELECT user_id, materia, capa_url, capa_posicao, icone, desenho_overlay_json, largura_pagina FROM anotacoes WHERE id = ?",
+                (aid,),
+            )
             atual = cursor.fetchone()
             if not atual:
                 conn.close()
@@ -482,10 +491,24 @@ def api_salvarAnotacao(user, dados):
                     (owner_id, materia, subcategoria),
                 )
 
+            capa_url = dados["capaUrl"] if "capaUrl" in dados else (atual["capa_url"] or "")
+            try:
+                capa_posicao = int(dados["capaPosicao"]) if "capaPosicao" in dados else int(atual["capa_posicao"] if atual["capa_posicao"] is not None else 50)
+            except Exception:
+                capa_posicao = 50
+            capa_posicao = max(0, min(100, capa_posicao))
+            icone = dados["icone"] if "icone" in dados else (atual["icone"] or "")
+            blocos_json = dados["blocosJson"] if "blocosJson" in dados else ""
+            desenho_overlay_json = dados["desenhoOverlayJson"] if "desenhoOverlayJson" in dados else (atual["desenho_overlay_json"] or "")
+            largura_pagina = dados["larguraPagina"] if "larguraPagina" in dados else (atual["largura_pagina"] or "normal")
+            if largura_pagina not in ("normal", "wide"):
+                largura_pagina = "normal"
+
             cursor.execute(
                 """
                 UPDATE anotacoes
-                SET materia = ?, subcategoria = ?, topico = ?, conteudo = ?, tags = ?, link = ?, anexo_nome = ?, anexo_url = ?
+                SET materia = ?, subcategoria = ?, topico = ?, conteudo = ?, tags = ?, link = ?, anexo_nome = ?, anexo_url = ?,
+                    capa_url = ?, capa_posicao = ?, icone = ?, blocos_json = ?, desenho_overlay_json = ?, largura_pagina = ?
                 WHERE id = ?
                 """,
                 (
@@ -497,6 +520,12 @@ def api_salvarAnotacao(user, dados):
                     dados.get("link", ""),
                     anexo_nome,
                     anexo_url,
+                    capa_url,
+                    capa_posicao,
+                    icone,
+                    blocos_json,
+                    desenho_overlay_json,
+                    largura_pagina,
                     aid,
                 ),
             )
@@ -526,10 +555,25 @@ def api_salvarAnotacao(user, dados):
 
         novo_id = gerar_id_unico("NOTE")
         data_atual = datetime.now().strftime("%d/%m/%Y %H:%M")
+        capa_url = dados.get("capaUrl", "") or ""
+        try:
+            capa_posicao = max(0, min(100, int(dados.get("capaPosicao", 50))))
+        except Exception:
+            capa_posicao = 50
+        icone = dados.get("icone", "") or ""
+        blocos_json = dados.get("blocosJson", "") or ""
+        desenho_overlay_json = dados.get("desenhoOverlayJson", "") or ""
+        largura_pagina = dados.get("larguraPagina", "normal") or "normal"
+        if largura_pagina not in ("normal", "wide"):
+            largura_pagina = "normal"
+
         cursor.execute(
             """
-            INSERT INTO anotacoes (id, user_id, data, materia, subcategoria, topico, conteudo, tags, link, anexo_nome, anexo_url)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO anotacoes (
+                id, user_id, data, materia, subcategoria, topico, conteudo, tags, link, anexo_nome, anexo_url,
+                capa_url, capa_posicao, icone, blocos_json, desenho_overlay_json, largura_pagina
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 novo_id,
@@ -543,6 +587,12 @@ def api_salvarAnotacao(user, dados):
                 dados.get("link", ""),
                 anexo_nome,
                 anexo_url,
+                capa_url,
+                capa_posicao,
+                icone,
+                blocos_json,
+                desenho_overlay_json,
+                largura_pagina,
             ),
         )
         conn.commit()
@@ -2105,6 +2155,9 @@ PUBLIC_STATIC_FILES = {
     "icon-192.png": "image/png",
     "icon-512.png": "image/png",
     "manifest.webmanifest": "application/manifest+json",
+    "notion_ink.css": "text/css; charset=utf-8",
+    "ink_engine.js": "application/javascript; charset=utf-8",
+    "notion_editor.js": "application/javascript; charset=utf-8",
 }
 
 

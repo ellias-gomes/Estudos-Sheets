@@ -41,6 +41,7 @@
   <script src="https://cdn.quilljs.com/1.3.6/quill.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.10/index.global.min.js"></script>
+  <link rel="stylesheet" href="/static/notion_ink.css">
 
   <style>
     /* ================= ATELIER EDITORIAL DESIGN SYSTEM ================= */
@@ -1296,46 +1297,61 @@
         </div>
       </div>
 
-      <!-- ================= 2. ANOTAÇÕES ================= -->
+      <!-- ================= 2. ANOTAÇÕES (MODO CLÁSSICO + MODO NOTION + SAMSUNG NOTES) ================= -->
       <div id="view-anotacoes" class="view-hidden space-y-4">
-        <div class="flex flex-col md:flex-row flex-wrap gap-3 justify-between items-stretch md:items-center bg-white p-3.5 md:p-4 rounded-xl border border-gray-200 shadow-sm">
-          <div class="flex flex-wrap gap-2.5 flex-1 items-center min-w-0">
-            <input type="text" id="buscaAnotacao" oninput="filtrarAnotacoes()" placeholder="Pesquisar por título, conteúdo, subcategoria ou tag..." class="w-full md:flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none">
-            <select id="filtroCategoriaAnotacao" onchange="aoMudarFiltroCategoriaAnotacao()" class="flex-1 md:flex-initial min-w-0 border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none">
-              <option value="">Todas as Categorias</option>
-            </select>
-            <select id="filtroSubcategoriaAnotacao" onchange="filtrarAnotacoes()" class="flex-1 md:flex-initial min-w-0 border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none">
-              <option value="">Todas as Subcategorias</option>
-            </select>
-            <select id="filtroOrigemAnotacao" onchange="filtrarAnotacoes()" class="flex-1 md:flex-initial min-w-0 border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none">
-              <option value="">Todas (Origem)</option>
-              <option value="meus">Somente Minhas</option>
-              <option value="compartilhados">Compartilhadas Comigo</option>
-            </select>
-            <div class="bg-slate-100 p-1 rounded-lg flex items-center w-full sm:w-auto">
-              <button type="button" id="btnModoAnotacoesAgrupado" onclick="alternarModoAnotacoes('agrupado')" class="flex-1 sm:flex-initial justify-center px-3 py-1.5 rounded-md text-xs font-semibold bg-white text-slate-800 shadow-sm flex items-center space-x-1.5">
-                <i class="fa-solid fa-folder-tree"></i> <span>Agrupado</span>
+        <div id="containerAnotacoesClassico" class="space-y-4">
+          <div class="flex flex-col md:flex-row flex-wrap gap-3 justify-between items-stretch md:items-center bg-white p-3.5 md:p-4 rounded-xl border border-gray-200 shadow-sm">
+            <div class="flex flex-wrap gap-2.5 flex-1 items-center min-w-0">
+              <!-- Alternador Principal: Modo Clássico (Blocos/Cards) vs Modo Notion (Página + Caneta) -->
+              <div class="p-1 rounded-lg flex items-center w-full sm:w-auto border" style="background: var(--bg-subtle); border-color: var(--border-subtle);" title="Escolha como visualizar e editar seus documentos">
+                <button type="button" id="btnDocModeClassico" onclick="NotionEditor.setViewMode('classico')" class="flex-1 sm:flex-initial justify-center px-3 py-1.5 rounded-md text-xs font-semibold shadow-sm flex items-center space-x-1.5" style="background: var(--bg-surface); color: var(--accent);">
+                  <i class="fa-solid fa-layer-group"></i> <span>Clássico</span>
+                </button>
+                <button type="button" id="btnDocModeNotion" onclick="NotionEditor.setViewMode('notion')" class="flex-1 sm:flex-initial justify-center px-3 py-1.5 rounded-md text-xs font-semibold flex items-center space-x-1.5" style="color: var(--text-secondary);">
+                  <i class="fa-solid fa-file-lines"></i> <span>Modo Notion</span>
+                </button>
+              </div>
+
+              <input type="text" id="buscaAnotacao" oninput="filtrarAnotacoes()" placeholder="Pesquisar por título, conteúdo, subcategoria ou tag..." class="w-full md:flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none">
+              <select id="filtroCategoriaAnotacao" onchange="aoMudarFiltroCategoriaAnotacao()" class="flex-1 md:flex-initial min-w-0 border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none">
+                <option value="">Todas as Categorias</option>
+              </select>
+              <select id="filtroSubcategoriaAnotacao" onchange="filtrarAnotacoes()" class="flex-1 md:flex-initial min-w-0 border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none">
+                <option value="">Todas as Subcategorias</option>
+              </select>
+              <select id="filtroOrigemAnotacao" onchange="filtrarAnotacoes()" class="flex-1 md:flex-initial min-w-0 border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none">
+                <option value="">Todas (Origem)</option>
+                <option value="meus">Somente Minhas</option>
+                <option value="compartilhados">Compartilhadas Comigo</option>
+              </select>
+              <div class="bg-slate-100 p-1 rounded-lg flex items-center w-full sm:w-auto">
+                <button type="button" id="btnModoAnotacoesAgrupado" onclick="alternarModoAnotacoes('agrupado')" class="flex-1 sm:flex-initial justify-center px-3 py-1.5 rounded-md text-xs font-semibold bg-white text-slate-800 shadow-sm flex items-center space-x-1.5">
+                  <i class="fa-solid fa-folder-tree"></i> <span>Agrupado</span>
+                </button>
+                <button type="button" id="btnModoAnotacoesGrade" onclick="alternarModoAnotacoes('grade')" class="flex-1 sm:flex-initial justify-center px-3 py-1.5 rounded-md text-xs font-semibold text-slate-600 hover:text-slate-800 flex items-center space-x-1.5">
+                  <i class="fa-solid fa-grip"></i> <span>Grade</span>
+                </button>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="abrirModalSubcategoria()" class="flex-1 md:flex-initial justify-center bg-teal-600 hover:bg-teal-700 text-white px-3.5 py-2 rounded-lg text-sm font-medium transition-colors flex items-center space-x-1.5">
+                <i class="fa-solid fa-folder-plus"></i> <span>+ Subcategoria</span>
               </button>
-              <button type="button" id="btnModoAnotacoesGrade" onclick="alternarModoAnotacoes('grade')" class="flex-1 sm:flex-initial justify-center px-3 py-1.5 rounded-md text-xs font-semibold text-slate-600 hover:text-slate-800 flex items-center space-x-1.5">
-                <i class="fa-solid fa-grip"></i> <span>Grade</span>
+              <button type="button" onclick="abrirModalAnotacao()" class="flex-1 md:flex-initial bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors text-center">
+                + Nova Anotação
               </button>
             </div>
           </div>
-          <div class="flex items-center gap-2">
-            <button type="button" onclick="abrirModalSubcategoria()" class="flex-1 md:flex-initial justify-center bg-teal-600 hover:bg-teal-700 text-white px-3.5 py-2 rounded-lg text-sm font-medium transition-colors flex items-center space-x-1.5">
-              <i class="fa-solid fa-folder-plus"></i> <span>+ Subcategoria</span>
-            </button>
-            <button type="button" onclick="abrirModalAnotacao()" class="flex-1 md:flex-initial bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors text-center">
-              + Nova Anotação
-            </button>
+
+          <div id="barraSubcategoriasAnotacao" class="hidden bg-white px-3.5 md:px-4 py-2.5 rounded-xl border border-gray-200 shadow-sm flex flex-nowrap overflow-x-auto no-scrollbar md:flex-wrap items-center gap-2"></div>
+
+          <div id="listaAnotacoes" class="space-y-6">
+            <div class="text-center py-12 text-gray-400">A carregar anotações...</div>
           </div>
         </div>
 
-        <div id="barraSubcategoriasAnotacao" class="hidden bg-white px-3.5 md:px-4 py-2.5 rounded-xl border border-gray-200 shadow-sm flex flex-nowrap overflow-x-auto no-scrollbar md:flex-wrap items-center gap-2"></div>
-
-        <div id="listaAnotacoes" class="space-y-6">
-          <div class="text-center py-12 text-gray-400">A carregar anotações...</div>
-        </div>
+        <!-- MODO NOTION (Árvore retrátil + Página editorial com capa, blocos modulares e caneta Samsung Notes) -->
+        <div id="notionWorkspaceRoot" class="hidden"></div>
       </div>
 
       <!-- ================= 3. TAREFAS (LISTA + CATEGORIAS + KANBAN) ================= -->
@@ -3598,6 +3614,9 @@
         el.style.color = item.ativo ? 'var(--accent)' : '';
       });
 
+      if (window.StudyInk && StudyInk.state && StudyInk.state.instances) {
+        StudyInk.state.instances.forEach(inst => inst.redraw());
+      }
       if (chartInstancia && chartInstancia.options) {
         if (chartInstancia.options.plugins?.legend?.labels) {
           chartInstancia.options.plugins.legend.labels.color = ehEscuro ? '#AAA39A' : '#57534E';
@@ -4792,6 +4811,7 @@
       if (abaSelecionada === 'anotacoes') {
         carregarSubcategorias();
         carregarAnotacoes();
+        if (window.NotionEditor) NotionEditor.init();
       }
       if (abaSelecionada === 'tarefas') carregarTarefas();
       if (abaSelecionada === 'eisenhower') carregarEisenhower();
@@ -5884,6 +5904,7 @@
         listaAnotacoesGlobal = data || [];
         popularFiltroSubcategoriasAnotacao();
         filtrarAnotacoes();
+        if (window.NotionEditor) NotionEditor.onNotesLoaded();
       }).getAnotacoes();
     }
 
@@ -6005,7 +6026,7 @@
               <span class="font-mono-num text-[11px] text-gray-400 flex-shrink-0"><i class="fa-regular fa-clock mr-1"></i>${escapeHtml(item.data)}</span>
             </div>
 
-            <h3 class="font-editorial font-medium text-slate-800 text-lg leading-snug mb-2 truncate hover:text-indigo-600 transition-colors">${escapeHtml(item.topico)}</h3>
+            <h3 class="font-editorial font-medium text-slate-800 text-lg leading-snug mb-2 truncate hover:text-indigo-600 transition-colors">${item.icone ? `<span class="mr-1.5">${escapeHtml(item.icone)}</span>` : ''}${escapeHtml(item.topico)}</h3>
 
             <div class="card-preview-box text-sm text-gray-600 rich-content flex-1">
               ${htmlFormatado}
@@ -6026,9 +6047,14 @@
             </div>
 
             <div class="flex justify-between items-center">
-              <button type="button" onclick="abrirLeituraAnotacao('${item.id}')" class="text-xs text-slate-600 hover:text-indigo-600 font-semibold flex items-center space-x-1">
-                <i class="fa-solid fa-book-open-reader text-indigo-500"></i> <span>Ler completo</span>
-              </button>
+              <div class="flex items-center space-x-3">
+                <button type="button" onclick="abrirLeituraAnotacao('${item.id}')" class="text-xs text-slate-600 hover:text-indigo-600 font-semibold flex items-center space-x-1">
+                  <i class="fa-solid fa-book-open-reader text-indigo-500"></i> <span>Ler</span>
+                </button>
+                <button type="button" onclick="NotionEditor.openNote('${item.id}')" class="text-xs font-semibold flex items-center space-x-1 hover:underline" style="color: var(--accent);" title="Abrir esta nota no Modo Notion com blocos e caneta">
+                  <i class="fa-solid fa-file-lines"></i> <span>Notion</span>
+                </button>
+              </div>
               <div class="flex items-center space-x-3">
                 ${btnShare}
                 ${btnEdit}
@@ -8973,6 +8999,7 @@
         { grupo: 'Ações Rápidas', titulo: 'Nova Leitura / Review', subtitulo: 'Adicionar livro, vídeo ou artigo ao acervo', icone: 'fa-solid fa-bookmark', cor: 'var(--crimson)', run: () => abrirModalMidia() },
         { grupo: 'Ações Rápidas', titulo: 'Novo Hábito Diário', subtitulo: 'Adicionar hábito ao rastreador', icone: 'fa-solid fa-fire-flame-curved', cor: 'var(--ochre)', run: () => abrirModalHabito() },
         { grupo: 'Ações Rápidas', titulo: 'Nova Categoria', subtitulo: 'Organizar nova matéria ou área', icone: 'fa-solid fa-folder-plus', cor: 'var(--slate-blue)', run: () => abrirModal('modalCategoria') },
+        { grupo: 'Ações Rápidas', titulo: 'Alternar Modo Notion / Clássico (Documentos)', subtitulo: 'Trocar entre visão de cards e páginas estilo Notion com caneta', icone: 'fa-solid fa-file-lines', cor: 'var(--accent)', run: () => { mudarAba('anotacoes'); if (window.NotionEditor) NotionEditor.setViewMode(NotionEditor.getViewMode() === 'notion' ? 'classico' : 'notion'); } },
         { grupo: 'Ações Rápidas', titulo: 'Alternar Tema Claro / Noturno', subtitulo: 'Trocar paleta Papel & Tinta / Carvão & Cobre', icone: 'fa-solid fa-circle-half-stroke', cor: 'var(--accent)', run: () => alternarTema() },
         { grupo: 'Ações Rápidas', titulo: 'Importar & Backup', subtitulo: 'Planilha Excel, Google Drive ou JSON', icone: 'fa-solid fa-cloud-arrow-down', cor: 'var(--text-secondary)', run: () => abrirModal('modalImportarBackup') },
         { grupo: 'Ações Rápidas', titulo: 'Minha Conta', subtitulo: 'Perfil, nome e alteração de senha', icone: 'fa-solid fa-circle-user', cor: 'var(--accent)', run: () => abrirModalConta() }
@@ -9160,5 +9187,7 @@
       }
     });
   </script>
+  <script src="/static/ink_engine.js"></script>
+  <script src="/static/notion_editor.js"></script>
 </body>
 </html>

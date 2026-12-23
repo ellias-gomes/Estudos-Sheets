@@ -406,9 +406,16 @@ pub fn importar_arquivo_json(
                     params![user_id, materia, subcategoria],
                 );
             }
+            let capa_pos = a
+                .get("capaPosicao")
+                .or_else(|| a.get("capa_posicao"))
+                .and_then(|v| v.as_i64())
+                .unwrap_or(50)
+                .clamp(0, 100);
+            let largura = json_str_alt(a, "larguraPagina", "largura_pagina", "normal");
             tx.execute(
-                "INSERT OR REPLACE INTO anotacoes (id, user_id, data, materia, subcategoria, topico, conteudo, tags, link, anexo_nome, anexo_url)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                "INSERT OR REPLACE INTO anotacoes (id, user_id, data, materia, subcategoria, topico, conteudo, tags, link, anexo_nome, anexo_url, capa_url, capa_posicao, icone, blocos_json, desenho_overlay_json, largura_pagina)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
                 params![
                     aid,
                     user_id,
@@ -421,6 +428,12 @@ pub fn importar_arquivo_json(
                     json_str(a, "link", ""),
                     json_str_alt(a, "anexoNome", "anexo_nome", ""),
                     json_str_alt(a, "anexoUrl", "anexo_url", ""),
+                    json_str_alt(a, "capaUrl", "capa_url", ""),
+                    capa_pos,
+                    json_str(a, "icone", ""),
+                    json_str_alt(a, "blocosJson", "blocos_json", ""),
+                    json_str_alt(a, "desenhoOverlayJson", "desenho_overlay_json", ""),
+                    if largura == "wide" { "wide" } else { "normal" },
                 ],
             )
             .map_err(|e| e.to_string())?;
@@ -657,6 +670,12 @@ pub fn exportar_todos_dados(cfg: &AppConfig, user_id: i64) -> Value {
                 "link": r.get::<_, Option<String>>("link")?.unwrap_or_default(),
                 "anexoNome": r.get::<_, Option<String>>("anexo_nome")?.unwrap_or_default(),
                 "anexoUrl": r.get::<_, Option<String>>("anexo_url")?.unwrap_or_default(),
+                "capaUrl": r.get::<_, Option<String>>("capa_url").ok().flatten().unwrap_or_default(),
+                "capaPosicao": r.get::<_, Option<i64>>("capa_posicao").ok().flatten().unwrap_or(50),
+                "icone": r.get::<_, Option<String>>("icone").ok().flatten().unwrap_or_default(),
+                "blocosJson": r.get::<_, Option<String>>("blocos_json").ok().flatten().unwrap_or_default(),
+                "desenhoOverlayJson": r.get::<_, Option<String>>("desenho_overlay_json").ok().flatten().unwrap_or_default(),
+                "larguraPagina": r.get::<_, Option<String>>("largura_pagina").ok().flatten().filter(|s| !s.is_empty()).unwrap_or_else(|| "normal".to_string()),
             }))
         }) {
             for a in rows.flatten() {

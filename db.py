@@ -221,7 +221,13 @@ def init_db():
         tags TEXT,
         link TEXT,
         anexo_nome TEXT,
-        anexo_url TEXT
+        anexo_url TEXT,
+        capa_url TEXT DEFAULT '',
+        capa_posicao INTEGER DEFAULT 50,
+        icone TEXT DEFAULT '',
+        blocos_json TEXT DEFAULT '',
+        desenho_overlay_json TEXT DEFAULT '',
+        largura_pagina TEXT DEFAULT 'normal'
     )
     """)
 
@@ -324,6 +330,18 @@ def init_db():
     anot_cols = _colunas_tabela(cursor, "anotacoes")
     if "subcategoria" not in anot_cols:
         cursor.execute("ALTER TABLE anotacoes ADD COLUMN subcategoria TEXT DEFAULT ''")
+    if "capa_url" not in anot_cols:
+        cursor.execute("ALTER TABLE anotacoes ADD COLUMN capa_url TEXT DEFAULT ''")
+    if "capa_posicao" not in anot_cols:
+        cursor.execute("ALTER TABLE anotacoes ADD COLUMN capa_posicao INTEGER DEFAULT 50")
+    if "icone" not in anot_cols:
+        cursor.execute("ALTER TABLE anotacoes ADD COLUMN icone TEXT DEFAULT ''")
+    if "blocos_json" not in anot_cols:
+        cursor.execute("ALTER TABLE anotacoes ADD COLUMN blocos_json TEXT DEFAULT ''")
+    if "desenho_overlay_json" not in anot_cols:
+        cursor.execute("ALTER TABLE anotacoes ADD COLUMN desenho_overlay_json TEXT DEFAULT ''")
+    if "largura_pagina" not in anot_cols:
+        cursor.execute("ALTER TABLE anotacoes ADD COLUMN largura_pagina TEXT DEFAULT 'normal'")
 
     tar_cols = _colunas_tabela(cursor, "tarefas")
     if "eisenhower" not in tar_cols:

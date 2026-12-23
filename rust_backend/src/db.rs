@@ -422,7 +422,13 @@ pub fn init_db(cfg: &AppConfig) -> Result<(), String> {
             tags TEXT,
             link TEXT,
             anexo_nome TEXT,
-            anexo_url TEXT
+            anexo_url TEXT,
+            capa_url TEXT DEFAULT '',
+            capa_posicao INTEGER DEFAULT 50,
+            icone TEXT DEFAULT '',
+            blocos_json TEXT DEFAULT '',
+            desenho_overlay_json TEXT DEFAULT '',
+            largura_pagina TEXT DEFAULT 'normal'
         );
 
         CREATE TABLE IF NOT EXISTS tarefas (
@@ -509,12 +515,52 @@ pub fn init_db(cfg: &AppConfig) -> Result<(), String> {
     let owner_id =
         garantir_owner_migracao(&conn, cfg, has_legacy_data_tables).map_err(|e| e.to_string())?;
 
-    if !colunas_tabela(&conn, "anotacoes")
-        .map_err(|e| e.to_string())?
-        .contains("subcategoria")
-    {
+    let anot_cols = colunas_tabela(&conn, "anotacoes").map_err(|e| e.to_string())?;
+    if !anot_cols.contains("subcategoria") {
         conn.execute(
             "ALTER TABLE anotacoes ADD COLUMN subcategoria TEXT DEFAULT ''",
+            [],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    if !anot_cols.contains("capa_url") {
+        conn.execute(
+            "ALTER TABLE anotacoes ADD COLUMN capa_url TEXT DEFAULT ''",
+            [],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    if !anot_cols.contains("capa_posicao") {
+        conn.execute(
+            "ALTER TABLE anotacoes ADD COLUMN capa_posicao INTEGER DEFAULT 50",
+            [],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    if !anot_cols.contains("icone") {
+        conn.execute(
+            "ALTER TABLE anotacoes ADD COLUMN icone TEXT DEFAULT ''",
+            [],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    if !anot_cols.contains("blocos_json") {
+        conn.execute(
+            "ALTER TABLE anotacoes ADD COLUMN blocos_json TEXT DEFAULT ''",
+            [],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    if !anot_cols.contains("desenho_overlay_json") {
+        conn.execute(
+            "ALTER TABLE anotacoes ADD COLUMN desenho_overlay_json TEXT DEFAULT ''",
+            [],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    if !anot_cols.contains("largura_pagina") {
+        conn.execute(
+            "ALTER TABLE anotacoes ADD COLUMN largura_pagina TEXT DEFAULT 'normal'",
             [],
         )
         .map_err(|e| e.to_string())?;
