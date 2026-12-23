@@ -75,6 +75,37 @@
       : String(str || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
   }
 
+  // `let listaAnotacoesGlobal` e `let categoriasGlobal` vivem no escopo léxico global
+  // do <script> principal (NÃO são propriedades de `window`!).
+  function getNotesList() {
+    try {
+      if (typeof listaAnotacoesGlobal !== 'undefined' && Array.isArray(listaAnotacoesGlobal)) {
+        return listaAnotacoesGlobal;
+      }
+    } catch (_) {}
+    return Array.isArray(global.listaAnotacoesGlobal) ? global.listaAnotacoesGlobal : [];
+  }
+
+  function setNotesList(arr) {
+    const next = Array.isArray(arr) ? arr : [];
+    try {
+      if (typeof listaAnotacoesGlobal !== 'undefined') {
+        listaAnotacoesGlobal = next;
+        return;
+      }
+    } catch (_) {}
+    global.listaAnotacoesGlobal = next;
+  }
+
+  function getCategoriesList() {
+    try {
+      if (typeof categoriasGlobal !== 'undefined' && Array.isArray(categoriasGlobal)) {
+        return categoriasGlobal;
+      }
+    } catch (_) {}
+    return Array.isArray(global.categoriasGlobal) ? global.categoriasGlobal : [];
+  }
+
   function createEmptyBlock(type = 'paragraph', extra = {}) {
     const base = { id: uid('blk'), type, html: '' };
     if (type === 'todo') return { ...base, checked: false, ...extra };
@@ -314,7 +345,7 @@
 
     return {
       id: note.id,
-      materia: note.materia || (global.categoriasGlobal && global.categoriasGlobal[0]) || 'Geral',
+      materia: note.materia || getCategoriesList()[0] || 'Geral',
       subcategoria: note.subcategoria || '',
       topico: note.topico || '',
       tags: note.tags || '',
@@ -336,7 +367,7 @@
     if (!skipSavePrev && st.doc && st.dirty && !st.readOnly) {
       saveCurrentNotionPage(true);
     }
-    const lista = global.listaAnotacoesGlobal || [];
+    const lista = getNotesList();
     const found = lista.find(n => n.id === noteId);
     if (!found) {
       st.activeNoteId = null;
@@ -362,7 +393,7 @@
     if (st.doc && st.dirty && !st.readOnly) {
       saveCurrentNotionPage(true);
     }
-    const cat = catPadrao || (st.doc && st.doc.materia) || (global.categoriasGlobal && global.categoriasGlobal[0]) || 'Geral';
+    const cat = catPadrao || (st.doc && st.doc.materia) || getCategoriesList()[0] || 'Geral';
     const sub = subPadrao !== null ? subPadrao : '';
 
     const dados = {
@@ -391,7 +422,7 @@
         }
         const novoId = resp.id;
         global.google.script.run.withSuccessHandler(function (data) {
-          global.listaAnotacoesGlobal = data || [];
+          setNotesList(data || []);
           st.activeNoteId = novoId;
           selectNotionNote(novoId, true);
           const titleEl = document.getElementById('notionTitleInput');
@@ -491,13 +522,14 @@
         updateSaveIndicator('saved');
 
         // Atualiza cache local da listaAnotacoesGlobal sem recarregar a página inteira
-        const idx = (global.listaAnotacoesGlobal || []).findIndex(a => a.id === payload.id);
+        const listaCache = getNotesList();
+        const idx = listaCache.findIndex(a => a.id === payload.id);
         if (idx !== -1) {
-          global.listaAnotacoesGlobal[idx] = {
-            ...global.listaAnotacoesGlobal[idx],
+          listaCache[idx] = {
+            ...listaCache[idx],
             ...payload
           };
-          st.doc.rawNote = global.listaAnotacoesGlobal[idx];
+          st.doc.rawNote = listaCache[idx];
         }
         renderNotionSidebar();
         if (!silent && typeof global.mostrarToast === 'function') {
@@ -516,7 +548,7 @@
     const treeEl = document.getElementById('notionSidebarTree');
     if (!treeEl) return;
 
-    const lista = global.listaAnotacoesGlobal || [];
+    const lista = getNotesList();
     const termo = (st.treeSearch || '').toLowerCase().trim();
     const filtradas = lista.filter(a => {
       if (!termo) return true;
@@ -543,7 +575,7 @@
     });
 
     const catsOrder = Object.keys(gruposCat).sort((a, b) => {
-      const cats = global.categoriasGlobal || [];
+      const cats = getCategoriesList();
       const ia = cats.indexOf(a), ib = cats.indexOf(b);
       if (ia !== -1 && ib !== -1) return ia - ib;
       if (ia !== -1) return -1;
@@ -663,7 +695,7 @@
     if (sb) sb.classList.toggle('collapsed', st.sidebarCollapsed);
 
     // Seleciona página inicial se nenhuma estiver aberta
-    const lista = global.listaAnotacoesGlobal || [];
+    const lista = getNotesList();
     if (!st.activeNoteId || !lista.some(n => n.id === st.activeNoteId)) {
       let lastId = null;
       try { lastId = localStorage.getItem(STORAGE_LAST_PAGE); } catch (_) {}
@@ -884,7 +916,7 @@
     ` : '';
 
     // Categorias e subcategorias para o painel de propriedades
-    const cats = Array.from(new Set([...(global.categoriasGlobal || []), d.materia].filter(Boolean)));
+    const cats = Array.from(new Set([...getCategoriesList(), d.materia].filter(Boolean)));
     const subs = typeof global.obterSubcategoriasDaCategoria === 'function'
       ? global.obterSubcategoriasDaCategoria(d.materia)
       : [];
