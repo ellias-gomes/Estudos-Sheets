@@ -276,9 +276,11 @@
     }
 
     if (next === 'notion') {
+      document.body.classList.add('notion-fullbleed');
       if (noteIdToOpen) st.activeNoteId = noteIdToOpen;
       renderNotionWorkspace();
     } else {
+      document.body.classList.remove('notion-fullbleed');
       flushPendingSave(true);
       cleanupInkInstances();
       if (typeof global.filtrarAnotacoes === 'function') global.filtrarAnotacoes();
@@ -769,8 +771,8 @@
           </button>
         </div>` : ''}
 
-        <button type="button" onclick="NotionEditor.togglePageWidth()" class="atelier-btn-ghost px-2 py-1.5 rounded-lg text-xs" title="${isWide ? 'Largura normal' : 'Largura expandida'}">
-          <i class="fa-solid fa-${isWide ? 'compress' : 'expand'}"></i>
+        <button type="button" onclick="NotionEditor.togglePageWidth()" class="atelier-btn-ghost px-2 py-1.5 rounded-lg text-xs" title="${isWide ? 'Expandir para largura total' : 'Centralizar largura de leitura'}">
+          <i class="fa-solid fa-${isWide ? 'expand' : 'compress'}"></i>
         </button>
 
         <button type="button" onclick="NotionEditor.exportABNT()" class="atelier-btn-ghost px-2 py-1.5 rounded-lg text-xs" title="Exportar PDF / ABNT">
@@ -890,7 +892,7 @@
 
     scrollArea.innerHTML = `
       ${coverHtml}
-      <div id="notionSheet" class="notion-sheet ${d.larguraPagina === 'wide' ? 'wide' : ''}">
+      <div id="notionSheet" class="notion-sheet ${d.larguraPagina === 'wide' ? 'compact' : ''}">
         <!-- CAMADA DE TINTA SOBRE A PÁGINA INTEIRA (SAMSUNG NOTES OVERLAY) -->
         <canvas id="notionOverlayCanvas" class="notion-ink-overlay-canvas ${st.overlayActive ? 'drawing-active' : ''}" style="${st.overlayVisible ? '' : 'display:none;'}"></canvas>
 
@@ -949,6 +951,9 @@
         <!-- LISTA DE BLOCOS MODULARES -->
         <div id="notionBlocksList" class="notion-blocks-list"></div>
 
+        <!-- ÁREA LIVRE CLICÁVEL (escreva em qualquer linha clicando direto abaixo) -->
+        ${!st.readOnly ? '<div id="notionFreeClickPad" class="notion-free-click-pad" title="Clique em qualquer altura para escrever imediatamente"></div>' : ''}
+
         <!-- RODAPÉ RÁPIDO PARA ADICIONAR BLOCO -->
         ${!st.readOnly ? `
         <div class="mt-6 pt-3 border-t flex flex-wrap items-center gap-2 text-xs" style="border-color: var(--border-subtle); color: var(--text-muted);">
@@ -977,7 +982,69 @@
 
     autoResizeTextarea(document.getElementById('notionTitleInput'));
     renderAllBlocks();
+    bindSheetFreeClick();
     initOverlayInkCanvas();
+  }
+
+  function bindSheetFreeClick() {
+    const sheet = document.getElementById('notionSheet');
+    if (!sheet || st.readOnly) return;
+    sheet.addEventListener('mousedown', (e) => {
+      if (st.overlayActive || st.readOnly || !st.doc) return;
+      // Ignora cliques em controles interativos ou dentro de campos já editáveis
+      if (e.target.closest('button, a, input, select, textarea, canvas, .notion-editable, .notion-table-cell, .notion-code-wrap, .ink-block-card, .notion-props-grid, .notion-icon-row')) {
+        return;
+      }
+
+      // 1. Se clicou na margem lateral de um bloco existente, foca esse bloco
+      const blockEl = e.target.closest('.notion-block');
+      if (blockEl) {
+        const ed = blockEl.querySelector('[data-block-edit], [data-code-block]');
+        if (ed) {
+          e.preventDefault();
+          const rect = ed.getBoundingClientRect();
+          focusEditable(ed, e.clientX >= rect.left + rect.width / 2);
+          return;
+        }
+      }
+
+      // 2. Clicou na área livre abaixo (ou entre) os blocos -> pula direto para a altura clicada!
+      e.preventDefault();
+      const blocksList = document.getElementById('notionBlocksList');
+      const blockNodes = blocksList ? blocksList.querySelectorAll(':scope > .notion-block') : [];
+      const lastNode = blockNodes.length ? blockNodes[blockNodes.length - 1] : null;
+      const lastBottom = lastNode ? lastNode.getBoundingClientRect().bottom : (blocksList ? blocksList.getBoundingClientRect().top : e.clientY);
+      const gapPx = Math.max(0, e.clientY - lastBottom);
+
+      const lastBlk = st.doc.blocks[st.doc.blocks.length - 1];
+      const lastIsEmptyPara = lastBlk && lastBlk.type === 'paragraph' && !((lastBlk.html || '').replace(/<br\s*\/?>/gi, '').replace(/&nbsp;/gi, '').trim());
+
+      if (gapPx <= 38) {
+        if (lastIsEmptyPara) {
+          const ed = document.querySelector(`[data-block-edit="${lastBlk.id}"]`);
+          if (ed) focusEditable(ed, true);
+          return;
+        }
+        const nb = createEmptyBlock('paragraph');
+        st.doc.blocks.push(nb);
+        markDirty();
+        renderAllBlocks(nb.id, true);
+        return;
+      }
+
+      // Insere linhas suficientes para posicionar o cursor na altura vertical clicada (máx. 18)
+      const lineStep = 30;
+      const desiredLines = Math.min(18, Math.max(1, Math.round(gapPx / lineStep)));
+      const toAdd = lastIsEmptyPara ? Math.max(0, desiredLines - 1) : desiredLines;
+      let targetId = lastBlk ? lastBlk.id : null;
+      for (let i = 0; i < toAdd; i++) {
+        const nb = createEmptyBlock('paragraph');
+        st.doc.blocks.push(nb);
+        targetId = nb.id;
+      }
+      markDirty();
+      renderAllBlocks(targetId, true);
+    });
   }
 
   function initOverlayInkCanvas() {
@@ -1302,6 +1369,7 @@
         const blk = findBlockById(bid);
         if (blk) { blk.bodyHtml = el.innerHTML; markDirty(); }
       });
+      el.addEventListener('keydown', (e) => handleAuxiliaryArrowNav(e, el));
     });
 
     listEl.querySelectorAll('[data-table-cell]').forEach(el => {
@@ -1314,6 +1382,7 @@
           markDirty();
         }
       });
+      el.addEventListener('keydown', (e) => handleAuxiliaryArrowNav(e, el));
     });
 
     // Inicializa canvas Samsung Notes em todos os blocos de desenho
@@ -1380,6 +1449,187 @@
       sel.removeAllRanges();
       sel.addRange(range);
     } catch (_) {}
+  }
+
+  // -------- NAVEGAÇÃO FLUIDA POR SETAS ENTRE LINHAS E BLOCOS --------
+  function getFocusableEditables() {
+    const sheet = document.getElementById('notionSheet');
+    if (!sheet) return [];
+    const selector = '#notionTitleInput, [data-block-edit], [data-toggle-body], [data-table-cell], [data-code-block]';
+    return Array.from(sheet.querySelectorAll(selector)).filter(el => {
+      if (el.offsetParent === null) return false;
+      const cs = window.getComputedStyle(el);
+      return cs.display !== 'none' && cs.visibility !== 'hidden';
+    });
+  }
+
+  function getCaretVisualRect(el) {
+    if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') {
+      return el.getBoundingClientRect();
+    }
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0) return el.getBoundingClientRect();
+    const r = sel.getRangeAt(0).cloneRange();
+    r.collapse(true);
+    const rects = r.getClientRects();
+    if (rects && rects.length > 0) return rects[0];
+    const er = el.getBoundingClientRect();
+    return { left: er.left + 4, right: er.left + 4, top: er.top + 4, bottom: er.bottom - 4 };
+  }
+
+  function isCaretAtBoundaryLine(el, boundary) {
+    if (el.tagName === 'TEXTAREA') {
+      const val = el.value || '';
+      const pos = el.selectionStart || 0;
+      if (boundary === 'first') return !val.slice(0, pos).includes('\n');
+      return !val.slice(pos).includes('\n');
+    }
+    if (!(el.textContent || '').length) return true;
+
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0) return true;
+    const caretRect = getCaretVisualRect(el);
+    const fullRange = document.createRange();
+    fullRange.selectNodeContents(el);
+    const allRects = Array.from(fullRange.getClientRects()).filter(r => r.height > 0);
+    if (!allRects.length) return true;
+
+    const minTop = Math.min(...allRects.map(r => r.top));
+    const maxBottom = Math.max(...allRects.map(r => r.bottom));
+    if (boundary === 'first') return caretRect.top <= minTop + 6;
+    return caretRect.bottom >= maxBottom - 6;
+  }
+
+  function isCaretAtEdgeOffset(el, edge) {
+    if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') {
+      if (el.selectionStart !== el.selectionEnd) return false;
+      return edge === 'start' ? el.selectionStart === 0 : el.selectionStart === el.value.length;
+    }
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0 || !sel.isCollapsed) return false;
+    const range = sel.getRangeAt(0);
+    const testRange = document.createRange();
+    testRange.selectNodeContents(el);
+    if (edge === 'start') {
+      testRange.setEnd(range.startContainer, range.startOffset);
+      return testRange.toString().length === 0;
+    }
+    testRange.setStart(range.endContainer, range.endOffset);
+    return testRange.toString().length === 0;
+  }
+
+  function focusEditableAtX(el, targetX, fromTop) {
+    if (!el) return;
+    el.focus();
+    el.scrollIntoView({ block: 'nearest' });
+
+    if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') {
+      const pos = fromTop ? 0 : el.value.length;
+      el.setSelectionRange(pos, pos);
+      return;
+    }
+    if (!(el.textContent || '').length) {
+      focusEditable(el, false);
+      return;
+    }
+
+    const rect = el.getBoundingClientRect();
+    const x = Math.max(rect.left + 2, Math.min(rect.right - 2, targetX || rect.left + 4));
+    const y = fromTop ? rect.top + Math.min(12, rect.height / 2) : rect.bottom - Math.min(12, rect.height / 2);
+
+    let placed = false;
+    try {
+      let range = null;
+      if (typeof document.caretRangeFromPoint === 'function') {
+        range = document.caretRangeFromPoint(x, y);
+      } else if (typeof document.caretPositionFromPoint === 'function') {
+        const pos = document.caretPositionFromPoint(x, y);
+        if (pos) {
+          range = document.createRange();
+          range.setStart(pos.offsetNode, pos.offset);
+          range.collapse(true);
+        }
+      }
+      if (range && el.contains(range.startContainer)) {
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        placed = true;
+      }
+    } catch (_) {}
+
+    if (!placed) focusEditable(el, !fromTop);
+  }
+
+  function moveFocusAcrossBlocks(currentEl, direction) {
+    const list = getFocusableEditables();
+    const idx = list.indexOf(currentEl);
+    if (idx === -1) return false;
+    const nextIdx = direction === 'up' || direction === 'left' ? idx - 1 : idx + 1;
+    if (nextIdx < 0 || nextIdx >= list.length) return false;
+
+    const target = list[nextIdx];
+    if (direction === 'left') {
+      focusEditable(target, true);
+    } else if (direction === 'right') {
+      focusEditable(target, false);
+    } else {
+      const caretRect = getCaretVisualRect(currentEl);
+      focusEditableAtX(target, caretRect.left, direction === 'down');
+    }
+    return true;
+  }
+
+  function handleAuxiliaryArrowNav(e, el) {
+    if (e.key === 'ArrowUp' && isCaretAtBoundaryLine(el, 'first')) {
+      if (moveFocusAcrossBlocks(el, 'up')) e.preventDefault();
+    } else if (e.key === 'ArrowDown' && isCaretAtBoundaryLine(el, 'last')) {
+      if (moveFocusAcrossBlocks(el, 'down')) e.preventDefault();
+    } else if (e.key === 'ArrowLeft' && isCaretAtEdgeOffset(el, 'start')) {
+      if (moveFocusAcrossBlocks(el, 'left')) e.preventDefault();
+    } else if (e.key === 'ArrowRight' && isCaretAtEdgeOffset(el, 'end')) {
+      if (moveFocusAcrossBlocks(el, 'right')) e.preventDefault();
+    }
+  }
+
+  function splitEditableAtCaret(el) {
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0) return { beforeHtml: el.innerHTML, afterHtml: '' };
+    const range = sel.getRangeAt(0);
+    if (!el.contains(range.startContainer)) return { beforeHtml: el.innerHTML, afterHtml: '' };
+
+    const afterRange = document.createRange();
+    afterRange.setStart(range.endContainer, range.endOffset);
+    afterRange.setEnd(el, el.childNodes.length);
+    const frag = afterRange.extractContents();
+
+    const tmp = document.createElement('div');
+    tmp.appendChild(frag);
+    return {
+      beforeHtml: el.innerHTML,
+      afterHtml: tmp.innerHTML
+    };
+  }
+
+  function setCaretAtCharOffset(el, charOffset) {
+    el.focus();
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null);
+    let remaining = Math.max(0, charOffset);
+    let node;
+    while ((node = walker.nextNode())) {
+      const len = node.nodeValue.length;
+      if (remaining <= len) {
+        const range = document.createRange();
+        range.setStart(node, remaining);
+        range.collapse(true);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        return;
+      }
+      remaining -= len;
+    }
+    focusEditable(el, true);
   }
 
   // -------- INPUT, MARKDOWN SHORTCUTS E COMANDOS SLASH (/) --------
@@ -1472,7 +1722,33 @@
     const blk = findBlockById(blockId);
     if (!blk) return;
 
-    // Enter cria novo bloco abaixo (Shift+Enter quebra linha dentro do mesmo bloco)
+    // Movimentação fluida por setas entre linhas e blocos
+    if (e.key === 'ArrowUp' && !e.shiftKey && !e.altKey && isCaretAtBoundaryLine(el, 'first')) {
+      if (moveFocusAcrossBlocks(el, 'up')) {
+        e.preventDefault();
+        return;
+      }
+    }
+    if (e.key === 'ArrowDown' && !e.shiftKey && !e.altKey && isCaretAtBoundaryLine(el, 'last')) {
+      if (moveFocusAcrossBlocks(el, 'down')) {
+        e.preventDefault();
+        return;
+      }
+    }
+    if (e.key === 'ArrowLeft' && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && isCaretAtEdgeOffset(el, 'start')) {
+      if (moveFocusAcrossBlocks(el, 'left')) {
+        e.preventDefault();
+        return;
+      }
+    }
+    if (e.key === 'ArrowRight' && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && isCaretAtEdgeOffset(el, 'end')) {
+      if (moveFocusAcrossBlocks(el, 'right')) {
+        e.preventDefault();
+        return;
+      }
+    }
+
+    // Enter divide o bloco na posição do cursor (igual ao Notion) ou cria novo abaixo
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       const plain = (el.textContent || '').trim();
@@ -1481,36 +1757,53 @@
         transformBlockType(blockId, 'paragraph', colInfo, '');
         return;
       }
+      const { beforeHtml, afterHtml } = splitEditableAtCaret(el);
+      blk.html = beforeHtml;
       const nextType = ['bullet', 'numbered', 'todo'].includes(blk.type) ? blk.type : 'paragraph';
-      const newBlk = createEmptyBlock(nextType);
-      insertBlockAfter(blockId, newBlk, colInfo);
+      const newBlk = createEmptyBlock(nextType, { html: afterHtml });
+      insertBlockAfter(blockId, newBlk, colInfo, false);
       return;
     }
 
-    // Backspace em bloco vazio converte ou remove
-    if (e.key === 'Backspace') {
+    // Backspace no início (offset 0) converte bloco ou mescla suavemente com o anterior
+    if (e.key === 'Backspace' && isCaretAtEdgeOffset(el, 'start')) {
       const plain = (el.textContent || '').trim();
-      if (!plain) {
-        if (blk.type !== 'paragraph') {
-          e.preventDefault();
-          transformBlockType(blockId, 'paragraph', colInfo, '');
-          return;
-        }
-        if (!colInfo && st.doc && st.doc.blocks.length > 1) {
-          const idx = st.doc.blocks.findIndex(x => x.id === blockId);
-          if (idx > 0) {
+      if (blk.type !== 'paragraph') {
+        e.preventDefault();
+        transformBlockType(blockId, 'paragraph', colInfo, null);
+        return;
+      }
+      if (!colInfo && st.doc && st.doc.blocks.length > 1) {
+        const idx = st.doc.blocks.findIndex(x => x.id === blockId);
+        if (idx > 0) {
+          const prev = st.doc.blocks[idx - 1];
+          const textTypes = ['paragraph', 'heading1', 'heading2', 'heading3', 'bullet', 'numbered', 'todo', 'quote', 'callout'];
+          if (!plain) {
             e.preventDefault();
-            const prevId = st.doc.blocks[idx - 1].id;
             st.doc.blocks.splice(idx, 1);
             markDirty();
-            renderAllBlocks(prevId, true);
+            renderAllBlocks(prev.id, true);
+            return;
+          }
+          if (textTypes.includes(prev.type)) {
+            e.preventDefault();
+            const tmpPrev = document.createElement('div');
+            tmpPrev.innerHTML = prev.html || '';
+            const joinOffset = (tmpPrev.textContent || '').length;
+            prev.html = (prev.html || '') + (el.innerHTML || '');
+            st.doc.blocks.splice(idx, 1);
+            markDirty();
+            renderAllBlocks();
+            const prevEl = document.querySelector(`[data-block-edit="${prev.id}"]`);
+            if (prevEl) setCaretAtCharOffset(prevEl, joinOffset);
+            return;
           }
         }
       }
     }
   }
 
-  function insertBlockAfter(refBlockId, newBlock, colInfo = null) {
+  function insertBlockAfter(refBlockId, newBlock, colInfo = null, caretAtEnd = true) {
     if (!st.doc) return;
     if (colInfo) {
       const parent = findBlockById(colInfo.parentId);
@@ -1524,7 +1817,7 @@
       st.doc.blocks.splice(idx >= 0 ? idx + 1 : st.doc.blocks.length, 0, newBlock);
     }
     markDirty();
-    renderAllBlocks(newBlock.id, true);
+    renderAllBlocks(newBlock.id, caretAtEnd);
   }
 
   function transformBlockType(blockId, newType, colInfo = null, overrideText = null) {
@@ -1948,10 +2241,10 @@
       markDirty();
     },
     onTitleKeydown(e) {
-      if (e.key === 'Enter') {
+      if (e.key === 'Enter' || (e.key === 'ArrowDown' && isCaretAtBoundaryLine(e.target, 'last'))) {
         e.preventDefault();
         if (st.doc && st.doc.blocks.length) {
-          const first = document.querySelector(`[data-block-edit="${st.doc.blocks[0].id}"]`);
+          const first = document.querySelector(`[data-block-edit="${st.doc.blocks[0].id}"]`) || document.querySelector(`[data-code-block="${st.doc.blocks[0].id}"]`);
           if (first) focusEditable(first, false);
         }
       }
@@ -1974,7 +2267,7 @@
       st.doc.larguraPagina = st.doc.larguraPagina === 'wide' ? 'normal' : 'wide';
       markDirty();
       const sheet = document.getElementById('notionSheet');
-      if (sheet) sheet.classList.toggle('wide', st.doc.larguraPagina === 'wide');
+      if (sheet) sheet.classList.toggle('compact', st.doc.larguraPagina === 'wide');
       renderTopbar();
       if (st.overlayInk) setTimeout(() => st.overlayInk && st.overlayInk.resize(), 180);
     },
@@ -2144,7 +2437,9 @@
         ta.value = ta.value.slice(0, s) + '  ' + ta.value.slice(end);
         ta.selectionStart = ta.selectionEnd = s + 2;
         this.onCodeInput(blockId, ta);
+        return;
       }
+      handleAuxiliaryArrowNav(e, ta);
     },
     async copyCodeBlock(blockId) {
       const b = findBlockById(blockId);

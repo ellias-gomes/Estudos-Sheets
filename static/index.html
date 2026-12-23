@@ -981,6 +981,9 @@
           <span class="font-mono-num text-[9px] uppercase tracking-widest block mt-1" style="color: var(--text-muted);">Life OS Atelier</span>
         </div>
       </div>
+      <button type="button" onclick="alternarSidebarDesktop()" class="hidden md:inline-flex atelier-btn-ghost p-1.5 rounded-lg text-xs" title="Ocultar painel lateral principal (Ctrl+\)" aria-label="Ocultar menu lateral">
+        <i class="fa-solid fa-angles-left"></i>
+      </button>
       <button type="button" onclick="alternarMenuMobile()" class="md:hidden atelier-btn-ghost p-1.5 rounded-lg" aria-label="Fechar menu">
         <i class="fa-solid fa-xmark text-lg"></i>
       </button>
@@ -1085,6 +1088,9 @@
   <main class="flex-1 flex flex-col h-screen overflow-y-auto min-w-0">
     <header class="atelier-header px-3.5 py-2.5 md:px-6 md:py-3 flex justify-between items-center gap-3 sticky top-0 z-20">
       <div class="flex items-center space-x-2.5 min-w-0 flex-1">
+        <button type="button" id="btnToggleSidebarDesktop" onclick="alternarSidebarDesktop()" class="hidden md:inline-flex atelier-btn-secondary p-2 rounded-lg flex-shrink-0 items-center justify-center" title="Ocultar / Mostrar painel lateral principal (Ctrl+\)" aria-label="Alternar painel lateral">
+          <i id="iconeToggleSidebarDesktop" class="fa-solid fa-bars-staggered text-xs"></i>
+        </button>
         <button type="button" onclick="alternarMenuMobile()" class="md:hidden atelier-btn-secondary p-2 rounded-lg flex-shrink-0" aria-label="Abrir menu">
           <i class="fa-solid fa-bars text-base"></i>
         </button>
@@ -1166,7 +1172,7 @@
       </div>
     </header>
 
-    <div class="p-3.5 pb-24 md:p-6 md:pb-8 max-w-[1440px] w-full mx-auto">
+    <div id="mainContentContainer" class="p-3.5 pb-24 md:p-6 md:pb-8 max-w-[1440px] w-full mx-auto">
       <!-- ================= 1. DASHBOARD COCKPIT ================= -->
       <div id="view-dashboard" class="space-y-5">
         <!-- Cabeçalho Editorial do Dia -->
@@ -4812,6 +4818,8 @@
         carregarSubcategorias();
         carregarAnotacoes();
         if (window.NotionEditor) NotionEditor.init();
+      } else {
+        document.body.classList.remove('notion-fullbleed');
       }
       if (abaSelecionada === 'tarefas') carregarTarefas();
       if (abaSelecionada === 'eisenhower') carregarEisenhower();
@@ -9000,6 +9008,7 @@
         { grupo: 'Ações Rápidas', titulo: 'Novo Hábito Diário', subtitulo: 'Adicionar hábito ao rastreador', icone: 'fa-solid fa-fire-flame-curved', cor: 'var(--ochre)', run: () => abrirModalHabito() },
         { grupo: 'Ações Rápidas', titulo: 'Nova Categoria', subtitulo: 'Organizar nova matéria ou área', icone: 'fa-solid fa-folder-plus', cor: 'var(--slate-blue)', run: () => abrirModal('modalCategoria') },
         { grupo: 'Ações Rápidas', titulo: 'Alternar Modo Notion / Clássico (Documentos)', subtitulo: 'Trocar entre visão de cards e páginas estilo Notion com caneta', icone: 'fa-solid fa-file-lines', cor: 'var(--accent)', run: () => { mudarAba('anotacoes'); if (window.NotionEditor) NotionEditor.setViewMode(NotionEditor.getViewMode() === 'notion' ? 'classico' : 'notion'); } },
+        { grupo: 'Ações Rápidas', titulo: 'Ocultar / Mostrar Painel Lateral Principal', subtitulo: 'Expandir área de trabalho ocultando menu lateral e Pomodoro (Ctrl+\\)', icone: 'fa-solid fa-bars-staggered', cor: 'var(--slate-blue)', run: () => alternarSidebarDesktop() },
         { grupo: 'Ações Rápidas', titulo: 'Alternar Tema Claro / Noturno', subtitulo: 'Trocar paleta Papel & Tinta / Carvão & Cobre', icone: 'fa-solid fa-circle-half-stroke', cor: 'var(--accent)', run: () => alternarTema() },
         { grupo: 'Ações Rápidas', titulo: 'Importar & Backup', subtitulo: 'Planilha Excel, Google Drive ou JSON', icone: 'fa-solid fa-cloud-arrow-down', cor: 'var(--text-secondary)', run: () => abrirModal('modalImportarBackup') },
         { grupo: 'Ações Rápidas', titulo: 'Minha Conta', subtitulo: 'Perfil, nome e alteração de senha', icone: 'fa-solid fa-circle-user', cor: 'var(--accent)', run: () => abrirModalConta() }
@@ -9121,7 +9130,46 @@
       }
     }
 
+    // ================= PAINEL LATERAL PRINCIPAL RETRÁTIL (DESKTOP) =================
+    function aplicarEstadoSidebarDesktop(oculto) {
+      document.body.classList.toggle('sidebar-main-collapsed', !!oculto);
+      const ic = document.getElementById('iconeToggleSidebarDesktop');
+      const btn = document.getElementById('btnToggleSidebarDesktop');
+      if (ic) {
+        ic.className = oculto ? 'fa-solid fa-bars text-xs' : 'fa-solid fa-bars-staggered text-xs';
+      }
+      if (btn) {
+        btn.title = oculto
+          ? 'Mostrar painel lateral principal (Ctrl+\\)'
+          : 'Ocultar painel lateral principal (Ctrl+\\)';
+      }
+      if (window.StudyInk && StudyInk.state && StudyInk.state.instances) {
+        setTimeout(() => StudyInk.state.instances.forEach(inst => inst.resize()), 220);
+      }
+    }
+
+    function alternarSidebarDesktop(forcarEstado = null) {
+      const atual = document.body.classList.contains('sidebar-main-collapsed');
+      const proximo = forcarEstado !== null ? !!forcarEstado : !atual;
+      aplicarEstadoSidebarDesktop(proximo);
+      try { localStorage.setItem('study_hub_main_sidebar_collapsed', proximo ? '1' : '0'); } catch (e) {}
+    }
+
+    (function restaurarSidebarDesktop() {
+      try {
+        if (localStorage.getItem('study_hub_main_sidebar_collapsed') === '1') {
+          aplicarEstadoSidebarDesktop(true);
+        }
+      } catch (e) {}
+    })();
+
     document.addEventListener('keydown', function(e) {
+      if ((e.ctrlKey || e.metaKey) && e.key === '\\') {
+        e.preventDefault();
+        alternarSidebarDesktop();
+        return;
+      }
+
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         const modal = document.getElementById('modalCommandPalette');
